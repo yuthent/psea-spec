@@ -6,6 +6,10 @@ PSEA Verifier alone decides (psea_verifier), and what the composition with the
 approval record decides (composition).  run.py only reads the committed
 fixtures; gen.py produced them.
 
+DR-C8 to DR-C11 present one proof at more than one enforcement point; see
+run_points().  DR-C9 is recorded as FAIL with a NON_CONFORMANT deployment on
+purpose: it is the layout Section 6.5 forbids.
+
   python3 run.py            print the result JSON
   python3 run.py --check    also compare it with results/dr-results.json
 """
@@ -97,6 +101,70 @@ def verdict(expected, observed):
     return "PASS" if expected == observed else "FAIL"
 
 
+def cell(expected, observed, detail):
+    return {"expected": expected, "observed": observed, "detail": detail,
+            "verdict": verdict(expected, observed)}
+
+
+def run_points(vec, ctx, action, approval, action_bytes):
+    """One proof presented once at each enforcement point, in order.
+
+    Every point is a separate reference Verifier built from the same
+    enrollment record.  An "index" is that Verifier's own replay state and
+    nothing else: its finalized-jti set and its per-key counter high-water
+    mark (Section 3.10).  Points that name the same index hold the same two
+    objects; points that name different indexes each keep their own.  No rule
+    is added to the Verifier, and compose() is unchanged.
+
+    The presentations are sequential.  Nothing here exercises concurrent
+    submissions, and nothing here can show that a real deployment's nodes
+    share a store.
+
+    "expected" is what draft-yossif-psea-03 requires.  Where the vector has
+    more than one point, "deployment" counts the acceptances of the one jti
+    across them: Sections 3.10 and 6.5 require at most one.
+    """
+    enrollment = load(vec["enrollment"])
+    token = load(vec["proof"])["token"]
+    indexes = {}
+    points = []
+    for p in vec["enforcement_points"]:
+        iss, aud = p.get("iss", ctx["iss"]), p.get("aud", ctx["aud"])
+        verifier = Verifier(build_enrollment(enrollment), iss, aud)
+        if p["index"] in indexes:
+            verifier.seen_jti, verifier.last_counter = indexes[p["index"]]
+        else:
+            indexes[p["index"]] = (verifier.seen_jti, verifier.last_counter)
+        p_obs, p_detail = psea_verify(verifier, token, action, ctx)
+        c_obs, c_detail = compose(p_obs, enrollment, approval, action_bytes, token)
+        points.append({
+            "point": p["point"], "iss": iss, "aud": aud, "index": p["index"],
+            "psea_verifier": cell(p["expected"]["psea_verifier"], p_obs, p_detail),
+            "composition": cell(p["expected"]["composition"], c_obs, c_detail),
+        })
+    last, exp = points[-1], vec["expected"]
+    row = {
+        "id": vec["id"],
+        "differs": vec["differs"],
+        "sections": vec["sections"],
+        "psea_verifier": cell(exp["psea_verifier"], last["psea_verifier"]["observed"],
+                              last["psea_verifier"]["detail"]),
+        "composition": cell(exp["composition"], last["composition"]["observed"],
+                            last["composition"]["detail"]),
+        "enforcement_points": points,
+    }
+    if len(points) > 1:
+        accepts = sum(1 for p in points if p["psea_verifier"]["observed"] == "ACCEPT")
+        row["deployment"] = {
+            "requirement": "at most one acceptance of a jti across the enforcement "
+                           "points of one deployment (Sections 3.10 and 6.5)",
+            "accepts": accepts,
+            "result": "CONFORMANT" if accepts <= 1 else "NON_CONFORMANT",
+        }
+    row["independent_run"] = "none"
+    return row
+
+
 def main():
     spec = load("vectors.json")
     ctx = spec["context"]
@@ -112,6 +180,9 @@ def main():
 
     rows = []
     for vec in spec["vectors"]:
+        if "enforcement_points" in vec:
+            rows.append(run_points(vec, ctx, action, approval, action_bytes))
+            continue
         enrollment = load(vec["enrollment"])
         verifier = Verifier(build_enrollment(enrollment), ctx["iss"], ctx["aud"])
         for rel in vec["presentations"]:

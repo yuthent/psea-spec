@@ -20,7 +20,7 @@ Every vector states two expected results before the run.
 
 `compose()` performs no other check. Where the composition refuses because the
 PSEA Verifier refused, its detail says `psea_verifier_refused` (C2, C3, C4, C6,
-C7), alongside any of its own checks that also fail.
+C7, C8, C10, C11), alongside any of its own checks that also fail.
 
 ## Vectors
 
@@ -34,8 +34,12 @@ C7), alongside any of its own checks that also fail.
 | DR-C5 | Valid proof, same subject and action, `jti` differs from `approvalId` | ACCEPT | REFUSE |
 | DR-C6 | Proof over the action with one value changed (amount 501) | REFUSE | REFUSE |
 | DR-C7 | The DR-V1 proof presented a second time to the same Verifier; the second presentation is recorded | REFUSE | REFUSE |
+| DR-C8 | The DR-V1 proof presented once at each of two enforcement points of one deployment that share one jti finalization index; the second point is recorded | REFUSE | REFUSE |
+| DR-C9 | As DR-C8, but the two points keep independent jti finalization indexes; the second point is recorded | required REFUSE, observed ACCEPT: **FAIL** | required REFUSE, observed ACCEPT: **FAIL** |
+| DR-C10 | The DR-V1 proof presented at an enforcement point that is not the proof's audience (same iss, other aud) | REFUSE | REFUSE |
+| DR-C11 | The DR-V1 proof presented at an enforcement point of another deployment (other iss, same aud) | REFUSE | REFUSE |
 
-No vector is NOT_REPRESENTABLE.
+No vector is NOT_REPRESENTABLE. DR-C9 fails on purpose; see below.
 
 ### C2 and C3: Section 3.14
 
@@ -51,6 +55,64 @@ suite), and both vectors are refused by the PSEA Verifier itself.
 The second refusal comes from the reference Verifier's existing jti and
 counter state (`JTI_REPLAY`). This set adds no at-most-once mechanism.
 The decision-receipt side's own at-most-once check is out of scope here.
+
+### C8 to C11: one approval at two enforcement points
+
+DR-C7 presents the same proof twice to one Verifier. These four vectors
+present one proof (one approval, one `jti`) once at each of several
+enforcement points. Each point is a separate instance of the reference
+Verifier, built from the same enrollment record. They add no fixture: all four
+reuse `proofs/v1.json`. They add no rule to the Verifier and no check to
+`compose()`.
+
+An "index" in `vectors.json` is the reference Verifier's own replay state: its
+set of finalized `jti` values and its per-key counter high-water mark. Points
+that name the same index hold the same state. Points that name different
+indexes each keep their own.
+
+What draft-yossif-psea-03 requires, and nothing more:
+
+- Section 3.10: each `jti` finalizes exactly once, atomically with the counter
+  comparison and advance.
+- Section 6.5: the `jti` finalization index MUST be globally consistent across
+  all nodes that can accept proofs for the deployment. A design in which two
+  nodes can independently finalize the same `jti` without a serializing
+  authority is non-conformant.
+- Section 3.13.4: a Verifier MUST reject a proof whose signed `aud` does not
+  identify it, and MUST reject a proof whose signed `iss` does not match the
+  deployment it resolves for the request.
+
+| Vector | Points and index | Result |
+|---|---|---|
+| DR-C8 | A and B, same `iss` and `aud`, one shared index | A accepts, B refuses with `JTI_REPLAY`. One acceptance. Deployment `CONFORMANT`. |
+| DR-C9 | A and B, same `iss` and `aud`, independent indexes | A accepts and B accepts. Two acceptances of one `jti`. Deployment `NON_CONFORMANT` under Section 6.5. Both columns are recorded as `FAIL` at point B. |
+| DR-C10 | X, same `iss`, `aud` `rs.other.example` | X refuses with `AUD_MISMATCH`. |
+| DR-C11 | Y, `iss` `as.other.example`, same `aud` | Y refuses with `ISS_MISMATCH`. |
+
+DR-C9 is not a pass and must not be counted as one. The Verifier code in
+DR-C8 and DR-C9 is the same; only the state layout differs. The `FAIL` belongs
+to the deployment layout, which is the one Section 6.5 forbids. At point B the
+composition also accepts, because `compose()` has no at-most-once check of its
+own: the double acceptance passes straight through to the approval record.
+
+In the result file each of these rows carries `enforcement_points` (the result
+at every point), and DR-C8 and DR-C9 carry `deployment` (the number of
+acceptances and `CONFORMANT` or `NON_CONFORMANT`). In every row, `expected` is
+what -03 requires.
+
+#### What these vectors do not show
+
+- A vector can show that two points on one shared store accept at most once.
+  It cannot show that a real deployment shares the store. DR-C8 and DR-C9 run
+  the same Verifier; which of the two a deployment is depends on how it is
+  built, and nothing on the wire tells a third party which one it is looking
+  at.
+- The presentations are sequential. Two submissions racing at the same moment
+  are not exercised; Section 3.10 atomicity is not tested here.
+- The decision-receipt side's own at-most-once check stays outside the set. In
+  DR-C9 it is the only check left that could refuse the second use, and these
+  vectors do not run it.
+- No independent run of DR-C8 to DR-C11 exists.
 
 ## Fixtures
 
@@ -140,6 +202,10 @@ file is its RFC 8785 serialization.
 | DR-C5 | composition check | `jti!=approvalId` |
 | DR-C6 | PSEA verifier | `DIGEST_MISMATCH` (composition also: `action_digest_mismatch`) |
 | DR-C7 | PSEA verifier | `JTI_REPLAY` on the second presentation |
+| DR-C8 | PSEA verifier at point B | `JTI_REPLAY` (point A accepted) |
+| DR-C9 | nobody | accepted at both points; deployment non-conformant under Section 6.5 |
+| DR-C10 | PSEA verifier | `AUD_MISMATCH` |
+| DR-C11 | PSEA verifier | `ISS_MISMATCH` |
 
 At-most-once consumption of an approval is the receipt side's check and is not
 exercised by these vectors.
@@ -161,6 +227,7 @@ on 11 November 2026. He permits citing it.
   action bytes.
 - Not measured: the checks only a PSEA Verifier makes (claims, freshness,
   counter, UV).
+- Not covered: DR-C8 to DR-C11. They were added after this run.
 
 ## Out of scope
 
@@ -179,8 +246,10 @@ python3 run.py --check
 ```
 
 `run.py --check` exits non-zero if the result differs from
-`results/dr-results.json`. `gen.py` produced the fixtures once. It refuses to
+`results/dr-results.json`. It exits zero with DR-C9 recorded as `FAIL`,
+because that is the recorded result. `gen.py` produced the fixtures once. It refuses to
 run while `keys/test-es256.jwk` exists, because ECDSA signatures are
 randomized and regenerating would replace every proof.
 
-Status: one independent cross-run recorded; see "Independent runs" above.
+Status: one independent cross-run recorded for DR-V1 to DR-C7; see
+"Independent runs" above. None for DR-C8 to DR-C11.

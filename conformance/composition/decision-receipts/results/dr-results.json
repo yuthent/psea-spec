@@ -132,6 +132,204 @@
     "detail": "psea_verifier_refused",
     "verdict": "PASS"
    }
+  },
+  {
+   "id": "DR-C8",
+   "differs": "the DR-V1 proof presented once at each of two enforcement points of one deployment (same iss, same aud) that share one jti finalization index; the result recorded is the second point's",
+   "sections": "3.10, 6.5",
+   "psea_verifier": {
+    "expected": "REFUSE",
+    "observed": "REFUSE",
+    "detail": "JTI_REPLAY",
+    "verdict": "PASS"
+   },
+   "composition": {
+    "expected": "REFUSE",
+    "observed": "REFUSE",
+    "detail": "psea_verifier_refused",
+    "verdict": "PASS"
+   },
+   "enforcement_points": [
+    {
+     "point": "A",
+     "iss": "as.example",
+     "aud": "rs.example",
+     "index": "index-1",
+     "psea_verifier": {
+      "expected": "ACCEPT",
+      "observed": "ACCEPT",
+      "detail": "VERIFIED",
+      "verdict": "PASS"
+     },
+     "composition": {
+      "expected": "ACCEPT",
+      "observed": "ACCEPT",
+      "detail": "all_checks_hold",
+      "verdict": "PASS"
+     }
+    },
+    {
+     "point": "B",
+     "iss": "as.example",
+     "aud": "rs.example",
+     "index": "index-1",
+     "psea_verifier": {
+      "expected": "REFUSE",
+      "observed": "REFUSE",
+      "detail": "JTI_REPLAY",
+      "verdict": "PASS"
+     },
+     "composition": {
+      "expected": "REFUSE",
+      "observed": "REFUSE",
+      "detail": "psea_verifier_refused",
+      "verdict": "PASS"
+     }
+    }
+   ],
+   "deployment": {
+    "requirement": "at most one acceptance of a jti across the enforcement points of one deployment (Sections 3.10 and 6.5)",
+    "accepts": 1,
+    "result": "CONFORMANT"
+   },
+   "independent_run": "none"
+  },
+  {
+   "id": "DR-C9",
+   "differs": "the DR-V1 proof presented once at each of two enforcement points of one deployment (same iss, same aud) that keep independent jti finalization indexes; the result recorded is the second point's",
+   "sections": "3.10, 6.5",
+   "psea_verifier": {
+    "expected": "REFUSE",
+    "observed": "ACCEPT",
+    "detail": "VERIFIED",
+    "verdict": "FAIL"
+   },
+   "composition": {
+    "expected": "REFUSE",
+    "observed": "ACCEPT",
+    "detail": "all_checks_hold",
+    "verdict": "FAIL"
+   },
+   "enforcement_points": [
+    {
+     "point": "A",
+     "iss": "as.example",
+     "aud": "rs.example",
+     "index": "index-1",
+     "psea_verifier": {
+      "expected": "ACCEPT",
+      "observed": "ACCEPT",
+      "detail": "VERIFIED",
+      "verdict": "PASS"
+     },
+     "composition": {
+      "expected": "ACCEPT",
+      "observed": "ACCEPT",
+      "detail": "all_checks_hold",
+      "verdict": "PASS"
+     }
+    },
+    {
+     "point": "B",
+     "iss": "as.example",
+     "aud": "rs.example",
+     "index": "index-2",
+     "psea_verifier": {
+      "expected": "REFUSE",
+      "observed": "ACCEPT",
+      "detail": "VERIFIED",
+      "verdict": "FAIL"
+     },
+     "composition": {
+      "expected": "REFUSE",
+      "observed": "ACCEPT",
+      "detail": "all_checks_hold",
+      "verdict": "FAIL"
+     }
+    }
+   ],
+   "deployment": {
+    "requirement": "at most one acceptance of a jti across the enforcement points of one deployment (Sections 3.10 and 6.5)",
+    "accepts": 2,
+    "result": "NON_CONFORMANT"
+   },
+   "independent_run": "none"
+  },
+  {
+   "id": "DR-C10",
+   "differs": "the DR-V1 proof presented at an enforcement point that is not the proof's audience (same iss, aud rs.other.example)",
+   "sections": "3.13.4",
+   "psea_verifier": {
+    "expected": "REFUSE",
+    "observed": "REFUSE",
+    "detail": "AUD_MISMATCH",
+    "verdict": "PASS"
+   },
+   "composition": {
+    "expected": "REFUSE",
+    "observed": "REFUSE",
+    "detail": "psea_verifier_refused",
+    "verdict": "PASS"
+   },
+   "enforcement_points": [
+    {
+     "point": "X",
+     "iss": "as.example",
+     "aud": "rs.other.example",
+     "index": "index-x",
+     "psea_verifier": {
+      "expected": "REFUSE",
+      "observed": "REFUSE",
+      "detail": "AUD_MISMATCH",
+      "verdict": "PASS"
+     },
+     "composition": {
+      "expected": "REFUSE",
+      "observed": "REFUSE",
+      "detail": "psea_verifier_refused",
+      "verdict": "PASS"
+     }
+    }
+   ],
+   "independent_run": "none"
+  },
+  {
+   "id": "DR-C11",
+   "differs": "the DR-V1 proof presented at an enforcement point of another deployment (iss as.other.example, same aud)",
+   "sections": "3.13.4",
+   "psea_verifier": {
+    "expected": "REFUSE",
+    "observed": "REFUSE",
+    "detail": "ISS_MISMATCH",
+    "verdict": "PASS"
+   },
+   "composition": {
+    "expected": "REFUSE",
+    "observed": "REFUSE",
+    "detail": "psea_verifier_refused",
+    "verdict": "PASS"
+   },
+   "enforcement_points": [
+    {
+     "point": "Y",
+     "iss": "as.other.example",
+     "aud": "rs.example",
+     "index": "index-y",
+     "psea_verifier": {
+      "expected": "REFUSE",
+      "observed": "REFUSE",
+      "detail": "ISS_MISMATCH",
+      "verdict": "PASS"
+     },
+     "composition": {
+      "expected": "REFUSE",
+      "observed": "REFUSE",
+      "detail": "psea_verifier_refused",
+      "verdict": "PASS"
+     }
+    }
+   ],
+   "independent_run": "none"
   }
  ]
 }
