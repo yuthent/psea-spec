@@ -8,12 +8,17 @@ fixtures; gen.py produced them.
 
 DR-C8 to DR-C11 present one proof at more than one enforcement point; see
 run_points().  DR-C9 is recorded as FAIL with a NON_CONFORMANT deployment on
-purpose: it is the layout Section 6.5 forbids.
+purpose: it is the layout Section 6.5 forbids.  DR-C12 and DR-C13 submit the
+proof to two points at the same moment; see run_concurrent().  DR-C13 is
+recorded as FAIL for the same reason as DR-C9.
+
+  python3 run.py --group enforcement-points [--check]
+                            only DR-C8 to DR-C13
 
   python3 run.py            print the result JSON
   python3 run.py --check    also compare it with results/dr-results.json
 """
-import base64, hashlib, json, os, sys
+import base64, hashlib, json, os, sys, threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "src"))
@@ -165,6 +170,94 @@ def run_points(vec, ctx, action, approval, action_bytes):
     return row
 
 
+def run_concurrent(vec, ctx, action, approval, action_bytes):
+    """One proof submitted to every enforcement point at the same moment.
+
+    Each point runs in its own thread.  A barrier releases the threads
+    together, so no thread starts verifying before all are ready.
+
+    An index here is the same replay state as in run_points(), plus one lock.
+    A submission holds the lock of its point's index for the whole of
+    verify().  That lock is the serializing authority of Section 6.5: the
+    reference Verifier's own check of the jti and its recording of the jti are
+    separate statements with no transaction around them, so the atomicity that
+    Section 3.10 requires is supplied here by the index, not by the Verifier.
+    Points that share an index share its state and its lock; points with
+    independent indexes share neither.
+
+    Which point wins a shared index is not determined and is not recorded.
+    Each round's results are sorted, admissions first, and compared with
+    expected_outcomes position by position.  The vector runs "rounds" times on
+    fresh state; the row records one round and whether every round gave the
+    same sorted result.
+    """
+    enrollment = load(vec["enrollment"])
+    token = load(vec["proof"])["token"]
+    specs = vec["enforcement_points"]
+
+    def one_round():
+        indexes, verifiers = {}, []
+        for p in specs:
+            v = Verifier(build_enrollment(enrollment), p.get("iss", ctx["iss"]),
+                         p.get("aud", ctx["aud"]))
+            if p["index"] in indexes:
+                v.seen_jti, v.last_counter, lock = indexes[p["index"]]
+            else:
+                lock = threading.Lock()
+                indexes[p["index"]] = (v.seen_jti, v.last_counter, lock)
+            verifiers.append((v, lock))
+        barrier = threading.Barrier(len(verifiers))
+        results = [None] * len(verifiers)
+
+        def submit(i, v, lock):
+            barrier.wait()
+            with lock:
+                results[i] = psea_verify(v, token, action, ctx)
+
+        threads = [threading.Thread(target=submit, args=(i, v, lock))
+                   for i, (v, lock) in enumerate(verifiers)]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+        return tuple(sorted(results, key=lambda r: (r[0] != "ACCEPT", r[1])))
+
+    rounds = [one_round() for _ in range(vec["rounds"])]
+    first = rounds[0]
+    outcomes = []
+    for (p_obs, p_detail), exp in zip(first, vec["expected_outcomes"]):
+        c_obs, c_detail = compose(p_obs, enrollment, approval, action_bytes, token)
+        outcomes.append({
+            "psea_verifier": cell(exp["psea_verifier"], p_obs, p_detail),
+            "composition": cell(exp["composition"], c_obs, c_detail),
+        })
+    last, exp = outcomes[-1], vec["expected"]
+    accepts = sum(1 for o in outcomes if o["psea_verifier"]["observed"] == "ACCEPT")
+    return {
+        "id": vec["id"],
+        "differs": vec["differs"],
+        "sections": vec["sections"],
+        "psea_verifier": cell(exp["psea_verifier"], last["psea_verifier"]["observed"],
+                              last["psea_verifier"]["detail"]),
+        "composition": cell(exp["composition"], last["composition"]["observed"],
+                            last["composition"]["detail"]),
+        "presentation": "concurrent",
+        "enforcement_points": [
+            {"point": p["point"], "iss": p.get("iss", ctx["iss"]),
+             "aud": p.get("aud", ctx["aud"]), "index": p["index"]} for p in specs],
+        "outcomes": outcomes,
+        "rounds": {"count": len(rounds),
+                   "all_identical": all(r == first for r in rounds)},
+        "deployment": {
+            "requirement": "at most one acceptance of a jti across the enforcement "
+                           "points of one deployment (Sections 3.10 and 6.5)",
+            "accepts": accepts,
+            "result": "CONFORMANT" if accepts <= 1 else "NON_CONFORMANT",
+        },
+        "independent_run": "none",
+    }
+
+
 def main():
     spec = load("vectors.json")
     ctx = spec["context"]
@@ -178,8 +271,18 @@ def main():
         sys.exit("approval record bytes are not RFC 8785 canonical: "
                  + ctx["approval"])
 
+    args = sys.argv[1:]
+    group = args[args.index("--group") + 1] if "--group" in args else None
+    if group and not any(v.get("group") == group for v in spec["vectors"]):
+        sys.exit("no vector in group " + group)
+
     rows = []
     for vec in spec["vectors"]:
+        if group and vec.get("group") != group:
+            continue
+        if vec.get("presentation") == "concurrent":
+            rows.append(run_concurrent(vec, ctx, action, approval, action_bytes))
+            continue
         if "enforcement_points" in vec:
             rows.append(run_points(vec, ctx, action, approval, action_bytes))
             continue
@@ -212,7 +315,15 @@ def main():
     }, indent=1) + "\n"
     sys.stdout.write(out)
 
-    if "--check" in sys.argv[1:]:
+    if "--check" in args and group:
+        with open(RESULTS, encoding="utf-8") as fh:
+            recorded = [r for r in json.load(fh)["rows"]
+                        if r["id"] in {x["id"] for x in rows}]
+        if recorded != rows:
+            sys.exit("group result differs from results/dr-results.json")
+        sys.stderr.write("%d rows of group %s identical to results/dr-results.json\n"
+                         % (len(rows), group))
+    elif "--check" in args:
         with open(RESULTS, encoding="utf-8") as fh:
             if fh.read() != out:
                 sys.exit("result differs from results/dr-results.json")

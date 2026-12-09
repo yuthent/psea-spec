@@ -20,7 +20,7 @@ Every vector states two expected results before the run.
 
 `compose()` performs no other check. Where the composition refuses because the
 PSEA Verifier refused, its detail says `psea_verifier_refused` (C2, C3, C4, C6,
-C7, C8, C10, C11), alongside any of its own checks that also fail.
+C7, C8, C10, C11, C12), alongside any of its own checks that also fail.
 
 ## Vectors
 
@@ -38,8 +38,10 @@ C7, C8, C10, C11), alongside any of its own checks that also fail.
 | DR-C9 | As DR-C8, but the two points keep independent jti finalization indexes; the second point is recorded | required REFUSE, observed ACCEPT: **FAIL** | required REFUSE, observed ACCEPT: **FAIL** |
 | DR-C10 | The DR-V1 proof presented at an enforcement point that is not the proof's audience (same iss, other aud) | REFUSE | REFUSE |
 | DR-C11 | The DR-V1 proof presented at an enforcement point of another deployment (other iss, same aud) | REFUSE | REFUSE |
+| DR-C12 | The DR-V1 proof submitted at the same moment to two enforcement points that share one jti finalization index behind one serializing authority; the submission that did not win is recorded | REFUSE | REFUSE |
+| DR-C13 | As DR-C12, but the two points keep independent jti finalization indexes; the second admission is recorded | required REFUSE, observed ACCEPT: **FAIL** | required REFUSE, observed ACCEPT: **FAIL** |
 
-No vector is NOT_REPRESENTABLE. DR-C9 fails on purpose; see below.
+No vector is NOT_REPRESENTABLE. DR-C9 and DR-C13 fail on purpose; see below.
 
 ### C2 and C3: Section 3.14
 
@@ -56,14 +58,18 @@ The second refusal comes from the reference Verifier's existing jti and
 counter state (`JTI_REPLAY`). This set adds no at-most-once mechanism.
 The decision-receipt side's own at-most-once check is out of scope here.
 
-### C8 to C11: one approval at two enforcement points
+### Group `enforcement-points` (DR-C8 to DR-C13): one approval at two enforcement points
 
-DR-C7 presents the same proof twice to one Verifier. These four vectors
+DR-C7 presents the same proof twice to one Verifier. These six vectors
 present one proof (one approval, one `jti`) once at each of several
 enforcement points. Each point is a separate instance of the reference
-Verifier, built from the same enrollment record. They add no fixture: all four
+Verifier, built from the same enrollment record. They add no fixture: all six
 reuse `proofs/v1.json`. They add no rule to the Verifier and no check to
-`compose()`.
+`compose()`. They are one group in `vectors.json` (`"group":
+"enforcement-points"`) and can be run alone; see "Running".
+
+DR-C8 to DR-C11 present the proof at one point after the other. DR-C12 and
+DR-C13 submit it to both points at the same moment.
 
 An "index" in `vectors.json` is the reference Verifier's own replay state: its
 set of finalized `jti` values and its per-key counter high-water mark. Points
@@ -88,17 +94,42 @@ What draft-yossif-psea-03 requires, and nothing more:
 | DR-C9 | A and B, same `iss` and `aud`, independent indexes | A accepts and B accepts. Two acceptances of one `jti`. Deployment `NON_CONFORMANT` under Section 6.5. Both columns are recorded as `FAIL` at point B. |
 | DR-C10 | X, same `iss`, `aud` `rs.other.example` | X refuses with `AUD_MISMATCH`. |
 | DR-C11 | Y, `iss` `as.other.example`, same `aud` | Y refuses with `ISS_MISMATCH`. |
+| DR-C12 | A and B at the same moment, same `iss` and `aud`, one shared index behind one serializing authority | One submission is admitted, the other is refused with `JTI_REPLAY`. Which point wins is not determined and not recorded. One acceptance. Deployment `CONFORMANT`. |
+| DR-C13 | A and B at the same moment, same `iss` and `aud`, independent indexes | Both submissions are admitted. Two acceptances of one `jti`. Deployment `NON_CONFORMANT` under Section 6.5. Both columns are recorded as `FAIL` for the second admission. |
 
-DR-C9 is not a pass and must not be counted as one. The Verifier code in
-DR-C8 and DR-C9 is the same; only the state layout differs. The `FAIL` belongs
-to the deployment layout, which is the one Section 6.5 forbids. At point B the
-composition also accepts, because `compose()` has no at-most-once check of its
-own: the double acceptance passes straight through to the approval record.
+DR-C9 and DR-C13 are not passes and must not be counted as passes. The
+Verifier code is the same in all six vectors; only the state layout differs.
+The `FAIL` belongs to the deployment layout, which is the one Section 6.5
+forbids. In both, the composition also accepts the second time, because
+`compose()` has no at-most-once check of its own: the double acceptance passes
+straight through to the approval record.
+
+DR-C10 and DR-C11 record which check refused: the `detail` is `AUD_MISMATCH`
+for a point that is not the proof's audience and `ISS_MISMATCH` for a point of
+another deployment. Section 3.13.4 requires both checks and does not order
+them. A point that differs in both would be refused with `ISS_MISMATCH` by
+this reference, because it happens to check `iss` first; no vector depends on
+that order.
+
+#### How DR-C12 and DR-C13 run
+
+Each point runs in its own thread. A barrier releases both threads together.
+A submission holds the lock of its point's index for the whole verification.
+That lock stands for the serializing authority of Section 6.5. In DR-C12 the
+two points share the index, so they share its state and its lock. In DR-C13
+each point has its own state and its own lock.
+
+The check is on counts, not on who wins. The results of a round are sorted,
+admissions first, and compared with the expected results position by position.
+Each vector runs 200 rounds on fresh state. The row records one round and
+whether all rounds gave the same sorted result (`rounds.all_identical`). The
+result file therefore does not change between runs.
 
 In the result file each of these rows carries `enforcement_points` (the result
 at every point), and DR-C8 and DR-C9 carry `deployment` (the number of
-acceptances and `CONFORMANT` or `NON_CONFORMANT`). In every row, `expected` is
-what -03 requires.
+acceptances and `CONFORMANT` or `NON_CONFORMANT`). DR-C12 and DR-C13 carry
+`outcomes` (the sorted results of one round) in place of per-point results,
+plus `rounds` and `deployment`. In every row, `expected` is what -03 requires.
 
 #### What these vectors do not show
 
@@ -107,12 +138,24 @@ what -03 requires.
   the same Verifier; which of the two a deployment is depends on how it is
   built, and nothing on the wire tells a third party which one it is looking
   at.
-- The presentations are sequential. Two submissions racing at the same moment
-  are not exercised; Section 3.10 atomicity is not tested here.
+- DR-C12 does not show that the reference Verifier is atomic on its own. It
+  is not: it checks the `jti` and records the `jti` in separate steps with no
+  transaction around them. The atomicity Section 3.10 requires is supplied in
+  DR-C12 by the lock of the shared index. With the same shared state and no
+  lock, two submissions at the same moment can both be admitted; a trial
+  outside this set saw that in 1 round of 3000. So DR-C12 shows what a shared
+  index with a serializing authority gives. It does not show that sharing
+  state is enough, and it does not show that any implementation's store is
+  transactional.
+- DR-C12 and DR-C13 run two threads in one process on one machine. They do not
+  exercise separate nodes, a network, a database, a failover or a restore
+  (Section 6.5, rollback).
+- 200 rounds with one result each time is not a proof that no interleaving
+  admits twice. It is a repeated observation.
 - The decision-receipt side's own at-most-once check stays outside the set. In
   DR-C9 it is the only check left that could refuse the second use, and these
   vectors do not run it.
-- No independent run of DR-C8 to DR-C11 exists.
+- No independent run of DR-C8 to DR-C13 exists.
 
 ## Fixtures
 
@@ -206,6 +249,8 @@ file is its RFC 8785 serialization.
 | DR-C9 | nobody | accepted at both points; deployment non-conformant under Section 6.5 |
 | DR-C10 | PSEA verifier | `AUD_MISMATCH` |
 | DR-C11 | PSEA verifier | `ISS_MISMATCH` |
+| DR-C12 | PSEA verifier at the point that did not win | `JTI_REPLAY` (the other point accepted) |
+| DR-C13 | nobody | accepted at both points; deployment non-conformant under Section 6.5 |
 
 At-most-once consumption of an approval is the receipt side's check and is not
 exercised by these vectors.
@@ -227,7 +272,7 @@ on 11 November 2026. He permits citing it.
   action bytes.
 - Not measured: the checks only a PSEA Verifier makes (claims, freshness,
   counter, UV).
-- Not covered: DR-C8 to DR-C11. They were added after this run.
+- Not covered: DR-C8 to DR-C13. They were added after this run.
 
 ## Out of scope
 
@@ -239,17 +284,32 @@ on 11 November 2026. He permits citing it.
 
 ## Running
 
+Python 3.12 and the one pinned dependency (`cryptography==49.0.0`):
+
 ```
+python3 -m pip install -r conformance/requirements.txt
 cd conformance/composition/decision-receipts
 python3 run.py --check
 ( cd results && sha256sum -c dr-results.sha256 )
 ```
 
-`run.py --check` exits non-zero if the result differs from
-`results/dr-results.json`. It exits zero with DR-C9 recorded as `FAIL`,
-because that is the recorded result. `gen.py` produced the fixtures once. It refuses to
+On macOS use `shasum -a 256 -c dr-results.sha256`.
+
+`run.py` prints the result JSON on standard output and writes no file. The
+recorded result is `results/dr-results.json`. `run.py --check` exits non-zero
+if the result differs from it. It exits zero with DR-C9 and DR-C13 recorded as
+`FAIL`, because that is the recorded result.
+
+To run only the `enforcement-points` group (DR-C8 to DR-C13):
+
+```
+python3 run.py --group enforcement-points --check
+```
+
+With `--group`, `--check` compares those rows with the same rows of
+`results/dr-results.json`. `gen.py` produced the fixtures once. It refuses to
 run while `keys/test-es256.jwk` exists, because ECDSA signatures are
 randomized and regenerating would replace every proof.
 
 Status: one independent cross-run recorded for DR-V1 to DR-C7; see
-"Independent runs" above. None for DR-C8 to DR-C11.
+"Independent runs" above. None for DR-C8 to DR-C13.

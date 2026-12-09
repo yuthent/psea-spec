@@ -330,6 +330,150 @@
     }
    ],
    "independent_run": "none"
+  },
+  {
+   "id": "DR-C12",
+   "differs": "the DR-V1 proof submitted at the same moment to two enforcement points of one deployment (same iss, same aud) that share one jti finalization index behind one serializing authority; either point may win; the result recorded is the other submission's",
+   "sections": "3.10, 6.5",
+   "psea_verifier": {
+    "expected": "REFUSE",
+    "observed": "REFUSE",
+    "detail": "JTI_REPLAY",
+    "verdict": "PASS"
+   },
+   "composition": {
+    "expected": "REFUSE",
+    "observed": "REFUSE",
+    "detail": "psea_verifier_refused",
+    "verdict": "PASS"
+   },
+   "presentation": "concurrent",
+   "enforcement_points": [
+    {
+     "point": "A",
+     "iss": "as.example",
+     "aud": "rs.example",
+     "index": "index-1"
+    },
+    {
+     "point": "B",
+     "iss": "as.example",
+     "aud": "rs.example",
+     "index": "index-1"
+    }
+   ],
+   "outcomes": [
+    {
+     "psea_verifier": {
+      "expected": "ACCEPT",
+      "observed": "ACCEPT",
+      "detail": "VERIFIED",
+      "verdict": "PASS"
+     },
+     "composition": {
+      "expected": "ACCEPT",
+      "observed": "ACCEPT",
+      "detail": "all_checks_hold",
+      "verdict": "PASS"
+     }
+    },
+    {
+     "psea_verifier": {
+      "expected": "REFUSE",
+      "observed": "REFUSE",
+      "detail": "JTI_REPLAY",
+      "verdict": "PASS"
+     },
+     "composition": {
+      "expected": "REFUSE",
+      "observed": "REFUSE",
+      "detail": "psea_verifier_refused",
+      "verdict": "PASS"
+     }
+    }
+   ],
+   "rounds": {
+    "count": 200,
+    "all_identical": true
+   },
+   "deployment": {
+    "requirement": "at most one acceptance of a jti across the enforcement points of one deployment (Sections 3.10 and 6.5)",
+    "accepts": 1,
+    "result": "CONFORMANT"
+   },
+   "independent_run": "none"
+  },
+  {
+   "id": "DR-C13",
+   "differs": "the DR-V1 proof submitted at the same moment to two enforcement points of one deployment (same iss, same aud) that keep independent jti finalization indexes; the result recorded is the second admission",
+   "sections": "3.10, 6.5",
+   "psea_verifier": {
+    "expected": "REFUSE",
+    "observed": "ACCEPT",
+    "detail": "VERIFIED",
+    "verdict": "FAIL"
+   },
+   "composition": {
+    "expected": "REFUSE",
+    "observed": "ACCEPT",
+    "detail": "all_checks_hold",
+    "verdict": "FAIL"
+   },
+   "presentation": "concurrent",
+   "enforcement_points": [
+    {
+     "point": "A",
+     "iss": "as.example",
+     "aud": "rs.example",
+     "index": "index-1"
+    },
+    {
+     "point": "B",
+     "iss": "as.example",
+     "aud": "rs.example",
+     "index": "index-2"
+    }
+   ],
+   "outcomes": [
+    {
+     "psea_verifier": {
+      "expected": "ACCEPT",
+      "observed": "ACCEPT",
+      "detail": "VERIFIED",
+      "verdict": "PASS"
+     },
+     "composition": {
+      "expected": "ACCEPT",
+      "observed": "ACCEPT",
+      "detail": "all_checks_hold",
+      "verdict": "PASS"
+     }
+    },
+    {
+     "psea_verifier": {
+      "expected": "REFUSE",
+      "observed": "ACCEPT",
+      "detail": "VERIFIED",
+      "verdict": "FAIL"
+     },
+     "composition": {
+      "expected": "REFUSE",
+      "observed": "ACCEPT",
+      "detail": "all_checks_hold",
+      "verdict": "FAIL"
+     }
+    }
+   ],
+   "rounds": {
+    "count": 200,
+    "all_identical": true
+   },
+   "deployment": {
+    "requirement": "at most one acceptance of a jti across the enforcement points of one deployment (Sections 3.10 and 6.5)",
+    "accepts": 2,
+    "result": "NON_CONFORMANT"
+   },
+   "independent_run": "none"
   }
  ]
 }
