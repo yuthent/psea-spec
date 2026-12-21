@@ -162,6 +162,48 @@
     {"psea_verifier": "REFUSE", "composition": "REFUSE"}
    ],
    "expected": {"psea_verifier": "REFUSE", "composition": "REFUSE"}
+  },
+  {
+   "id": "DR-C14",
+   "group": "executor-retry",
+   "differs": "the DR-V1 proof is admitted once; executor worker 1 writes the effect and the record of the jti in one transaction and dies after the commit, before acknowledging; worker 2 retries the job, finds the record, applies nothing and returns the stored outcome",
+   "sections": "none at the executor; see note",
+   "note": "expected is stated here, before the run; draft-yossif-psea-03 states no requirement on the party that applies the effect (Section 3.10 requires the Verifier to finalize each jti exactly once, and Section 6.8.4 states that a proof does not establish that the signature preceded the effect)",
+   "enrollment": "enrollment/active.json",
+   "proof": "proofs/v1.json",
+   "stage": "executor",
+   "rounds": 10,
+   "worker_1": {"mode": "one-transaction", "crash": "after-commit"},
+   "worker_2": {"mode": "one-transaction"},
+   "expected": {"psea_verifier": "ACCEPT", "composition": "ACCEPT", "state_after_worker_1": {"effects": 1, "records": 1}, "worker_2": "RETURNED_STORED_OUTCOME", "executor": "APPLIED_ONCE"}
+  },
+  {
+   "id": "DR-C15",
+   "group": "executor-retry",
+   "differs": "negative control: the DR-V1 proof is admitted once; executor worker 1 commits the effect, then would write the record of the jti in a separate step, and dies between the two; worker 2 retries the job, finds no record and applies the effect a second time",
+   "sections": "none at the executor; see note",
+   "note": "expected is stated here, before the run; draft-yossif-psea-03 states no requirement on the party that applies the effect (Section 3.10 requires the Verifier to finalize each jti exactly once, and Section 6.8.4 states that a proof does not establish that the signature preceded the effect). Recorded as FAIL on purpose: the executor column holds the requirement, and with the effect and the record written separately the effect is applied twice",
+   "enrollment": "enrollment/active.json",
+   "proof": "proofs/v1.json",
+   "stage": "executor",
+   "rounds": 10,
+   "worker_1": {"mode": "separate-steps", "crash": "between-effect-and-record"},
+   "worker_2": {"mode": "separate-steps"},
+   "expected": {"psea_verifier": "ACCEPT", "composition": "ACCEPT", "state_after_worker_1": {"effects": 1, "records": 0}, "worker_2": "APPLIED", "executor": "APPLIED_ONCE"}
+  },
+  {
+   "id": "DR-C16",
+   "group": "executor-retry",
+   "differs": "the DR-V1 proof is admitted once; executor worker 1 writes the effect and the record of the jti in one transaction and dies before the commit, so neither exists; worker 2 retries the job and applies it once",
+   "sections": "none at the executor; see note",
+   "note": "expected is stated here, before the run; draft-yossif-psea-03 states no requirement on the party that applies the effect (Section 3.10 requires the Verifier to finalize each jti exactly once, and Section 6.8.4 states that a proof does not establish that the signature preceded the effect)",
+   "enrollment": "enrollment/active.json",
+   "proof": "proofs/v1.json",
+   "stage": "executor",
+   "rounds": 10,
+   "worker_1": {"mode": "one-transaction", "crash": "before-commit"},
+   "worker_2": {"mode": "one-transaction"},
+   "expected": {"psea_verifier": "ACCEPT", "composition": "ACCEPT", "state_after_worker_1": {"effects": 0, "records": 0}, "worker_2": "APPLIED", "executor": "APPLIED_ONCE"}
   }
  ]
 }

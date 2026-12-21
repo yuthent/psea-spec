@@ -40,8 +40,13 @@ C7, C8, C10, C11, C12), alongside any of its own checks that also fail.
 | DR-C11 | The DR-V1 proof presented at an enforcement point of another deployment (other iss, same aud) | REFUSE | REFUSE |
 | DR-C12 | The DR-V1 proof submitted at the same moment to two enforcement points that share one jti finalization index behind one serializing authority; the submission that did not win is recorded | REFUSE | REFUSE |
 | DR-C13 | As DR-C12, but the two points keep independent jti finalization indexes; the second admission is recorded | required REFUSE, observed ACCEPT: **FAIL** | required REFUSE, observed ACCEPT: **FAIL** |
+| DR-C14 | The DR-V1 proof is admitted; executor worker 1 writes the effect and the jti record in one transaction and dies after the commit; worker 2 retries | ACCEPT | ACCEPT |
+| DR-C15 | As DR-C14, but the effect and the jti record are written in separate steps and worker 1 dies between them | ACCEPT | ACCEPT |
+| DR-C16 | As DR-C14, but worker 1 dies before the commit | ACCEPT | ACCEPT |
 
 No vector is NOT_REPRESENTABLE. DR-C9 and DR-C13 fail on purpose; see below.
+DR-C14 to DR-C16 carry a third result, `executor`, and DR-C15 fails there on
+purpose; see "Group `executor-retry`".
 
 ### C2 and C3: Section 3.14
 
@@ -157,6 +162,69 @@ plus `rounds` and `deployment`. In every row, `expected` is what -03 requires.
   vectors do not run it.
 - No independent run of DR-C8 to DR-C13 exists.
 
+### Group `executor-retry` (DR-C14 to DR-C16): the party that applies the action
+
+The vectors above test the Verifier. These three test the executor: the party
+that applies the action after the Verifier has admitted the proof. The
+question is whether a retry after a worker dies can apply the effect a second
+time.
+
+In each vector the reference Verifier admits the DR-V1 proof once, on fresh
+state (`psea_verifier` and `composition` are ACCEPT, as in DR-V1). The
+admitted job, the proof's `jti` and the action bytes, then goes to executor
+worker 1, which is killed at a fixed point without acknowledging. The job is
+delivered again to worker 2, which retries it. The proof is not presented to
+the Verifier a second time; that would be DR-C7. The retry is the executor's
+own redelivery of a job that was already admitted.
+
+| Vector | How worker 1 writes | Where worker 1 dies | After worker 1 | Worker 2 | Effect applied | Result |
+|---|---|---|---|---|---|---|
+| DR-C14 | effect and jti record in one transaction | after the commit, before acknowledging | 1 effect, 1 record | finds the record, applies nothing, returns the stored outcome | once | `CONFORMANT` |
+| DR-C15 | effect committed, record written in a separate step | between the two steps | 1 effect, 0 records | finds no record, applies the effect again | twice | `executor` **FAIL**, `NON_CONFORMANT` |
+| DR-C16 | effect and jti record in one transaction | before the commit | 0 effects, 0 records | finds no record, applies it once | once | `CONFORMANT` |
+
+DR-C15 is the negative control. It is not a pass and must not be counted as
+one. The `executor` column holds the requirement (the effect applied once);
+the observed result is `APPLIED_TWICE`.
+
+Where the requirement comes from: draft-yossif-psea-03 states none for the
+party that applies the effect. Section 3.10 requires the Verifier to finalize
+each `jti` exactly once, and Section 6.8.4 states that a proof does not
+establish that the signature preceded the effect. The expected results of this group were stated in
+`vectors.json` before the run. In DR-C15 the Verifier admits the proof once,
+as Section 3.10 requires, and the effect is still applied twice.
+
+#### How DR-C14 to DR-C16 run
+
+Each worker is a separate process running `executor.py` on one SQLite file in
+a fresh temporary directory. The file has two tables: `effects`, one ledger
+entry per application of the transfer, and `records`, the record of the
+`jti` with the stored outcome. A worker that dies kills its own process at the
+crash point (SIGKILL where the platform has it), so nothing it left
+uncommitted is committed, and SQLite rolls the open transaction back when the
+next process opens the file. Worker 2 never crashes.
+
+The row records worker 1's mode and crash point, the counts for the `jti`
+after each worker (`state_after_worker_1` with its expected value,
+`state_after_worker_2`), what worker 2 did (`worker_2`), how many times the
+effect was applied (`executor`), and `executor_result`. Each vector runs 10
+rounds on fresh state; `rounds.all_identical` says whether every round gave
+the same result.
+
+#### What these vectors do not show
+
+- One SQLite file on one machine. No separate nodes, no network, no message
+  queue, no database server, no replication or failover.
+- The worker dies at three fixed points. Other crash points, a crash of
+  worker 2, two workers running at the same moment, and lost or torn writes
+  are not tested.
+- The ledger is a table in the same file as the record. An effect outside
+  that transaction (a call to another system) cannot be committed atomically
+  with the record this way; DR-C15 is the shape that case takes.
+- A record keyed by `jti` and a stored outcome are one way to meet the
+  requirement. These vectors do not show it is the only way.
+- No independent run of DR-C14 to DR-C16 exists.
+
 ## Fixtures
 
 - `action/action.json`: the action bytes, exactly
@@ -251,6 +319,7 @@ file is its RFC 8785 serialization.
 | DR-C11 | PSEA verifier | `ISS_MISMATCH` |
 | DR-C12 | PSEA verifier at the point that did not win | `JTI_REPLAY` (the other point accepted) |
 | DR-C13 | nobody | accepted at both points; deployment non-conformant under Section 6.5 |
+| DR-C14 to DR-C16 | nobody | admitted once; these vectors test the executor after admission |
 
 At-most-once consumption of an approval is the receipt side's check and is not
 exercised by these vectors.
@@ -272,7 +341,7 @@ on 11 November 2026. He permits citing it.
   action bytes.
 - Not measured: the checks only a PSEA Verifier makes (claims, freshness,
   counter, UV).
-- Not covered: DR-C8 to DR-C13. They were added after this run.
+- Not covered: DR-C8 to DR-C16. They were added after this run.
 
 ## Out of scope
 
@@ -297,8 +366,8 @@ On macOS use `shasum -a 256 -c dr-results.sha256`.
 
 `run.py` prints the result JSON on standard output and writes no file. The
 recorded result is `results/dr-results.json`. `run.py --check` exits non-zero
-if the result differs from it. It exits zero with DR-C9 and DR-C13 recorded as
-`FAIL`, because that is the recorded result.
+if the result differs from it. It exits zero with DR-C9, DR-C13 and DR-C15
+recorded as `FAIL`, because that is the recorded result.
 
 To run only the `enforcement-points` group (DR-C8 to DR-C13):
 
@@ -306,10 +375,20 @@ To run only the `enforcement-points` group (DR-C8 to DR-C13):
 python3 run.py --group enforcement-points --check
 ```
 
+To run only the `executor-retry` group (DR-C14 to DR-C16):
+
+```
+python3 run.py --group executor-retry --check
+```
+
+It starts `executor.py` as a separate process for each worker and uses only
+the Python standard library besides the harness itself. The run takes some
+seconds, mostly process start-up.
+
 With `--group`, `--check` compares those rows with the same rows of
 `results/dr-results.json`. `gen.py` produced the fixtures once. It refuses to
 run while `keys/test-es256.jwk` exists, because ECDSA signatures are
 randomized and regenerating would replace every proof.
 
 Status: one independent cross-run recorded for DR-V1 to DR-C7; see
-"Independent runs" above. None for DR-C8 to DR-C13.
+"Independent runs" above. None for DR-C8 to DR-C16.

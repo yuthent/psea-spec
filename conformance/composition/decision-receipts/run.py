@@ -12,13 +12,20 @@ purpose: it is the layout Section 6.5 forbids.  DR-C12 and DR-C13 submit the
 proof to two points at the same moment; see run_concurrent().  DR-C13 is
 recorded as FAIL for the same reason as DR-C9.
 
+DR-C14 to DR-C16 test the executor, the party that applies the action after
+the Verifier admitted the proof; see run_executor().  DR-C15 is recorded as
+FAIL on purpose: it is the negative control, the effect and the record of the
+jti written in separate steps.
+
   python3 run.py --group enforcement-points [--check]
                             only DR-C8 to DR-C13
+  python3 run.py --group executor-retry [--check]
+                            only DR-C14 to DR-C16
 
   python3 run.py            print the result JSON
   python3 run.py --check    also compare it with results/dr-results.json
 """
-import base64, hashlib, json, os, sys, threading
+import base64, hashlib, json, os, shutil, sqlite3, subprocess, sys, tempfile, threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "src"))
@@ -258,6 +265,129 @@ def run_concurrent(vec, ctx, action, approval, action_bytes):
     }
 
 
+EXECUTOR = os.path.join(HERE, "executor.py")
+EXECUTOR_REQUIREMENT = (
+    "the effect of one admitted jti is applied once, whichever worker applies "
+    "it (stated in this vector before the run; draft-yossif-psea-03 states no "
+    "requirement on the party that applies the effect)")
+
+
+def applications(n):
+    return {0: "NOT_APPLIED", 1: "APPLIED_ONCE", 2: "APPLIED_TWICE"}.get(
+        n, "APPLIED_%d_TIMES" % n)
+
+
+def run_executor(vec, ctx, action, approval, action_bytes):
+    """One admitted proof, two executor workers, worker 1 dies.
+
+    The reference Verifier admits the proof once, on fresh state.  The admitted
+    job (the proof's jti and the action bytes) then goes to worker 1, which is
+    killed at the vector's crash point without acknowledging.  The job is
+    delivered again to worker 2, which retries it.  The proof is not presented
+    to the Verifier a second time: that is DR-C7.  The retry is the executor's
+    own redelivery of a job that was already admitted.
+
+    Each worker is a separate process running executor.py on one SQLite file
+    in a fresh temporary directory: table "effects" (the ledger entries) and
+    table "records" (the record of the jti, with the stored outcome).  How the
+    worker writes them is the vector's "mode".
+
+    The row records the counts for the jti after each worker, what worker 2
+    did, and how many times the effect was applied in the end.  "expected" in
+    "executor" is the requirement, not a prediction: in DR-C15 the effect is
+    applied twice and the row is recorded as FAIL.  Each vector runs "rounds"
+    times on fresh state; the row records one round and whether every round
+    gave the same result.
+    """
+    enrollment = load(vec["enrollment"])
+    token = load(vec["proof"])["token"]
+    verifier = Verifier(build_enrollment(enrollment), ctx["iss"], ctx["aud"])
+    p_obs, p_detail = psea_verify(verifier, token, action, ctx)
+    c_obs, c_detail = compose(p_obs, enrollment, approval, action_bytes, token)
+    jti = token_claims(token)["jti"]
+    action_path = os.path.join(HERE, ctx["action"])
+    w1, w2 = vec["worker_1"], vec["worker_2"]
+
+    def counts(db):
+        con = sqlite3.connect(db)
+        try:
+            e = con.execute("SELECT COUNT(*) FROM effects WHERE jti = ?", (jti,)).fetchone()[0]
+            r = con.execute("SELECT COUNT(*) FROM records WHERE jti = ?", (jti,)).fetchone()[0]
+            rec = con.execute("SELECT outcome FROM records WHERE jti = ?", (jti,)).fetchone()
+        finally:
+            con.close()
+        return {"effects": e, "records": r}, (None if rec is None else json.loads(rec[0]))
+
+    def worker(db, w, crash):
+        proc = subprocess.run(
+            [sys.executable, EXECUTOR, db, jti, action_path, w["mode"], crash],
+            capture_output=True, text=True, timeout=120)
+        out = proc.stdout.strip()
+        return {"exited": "ok" if proc.returncode == 0 else "died",
+                "ack": json.loads(out) if out else None}
+
+    def one_round():
+        tmp = tempfile.mkdtemp(prefix="psea-executor-")
+        try:
+            db = os.path.join(tmp, "executor.sqlite")
+            con = sqlite3.connect(db)
+            con.executescript(
+                "CREATE TABLE effects (entry INTEGER PRIMARY KEY, jti TEXT NOT NULL,"
+                " operation TEXT NOT NULL, target TEXT NOT NULL, amount INTEGER NOT NULL);"
+                "CREATE TABLE records (jti TEXT PRIMARY KEY, outcome TEXT NOT NULL);")
+            con.close()
+            r1 = worker(db, w1, w1["crash"])
+            after_1, _ = counts(db)
+            r2 = worker(db, w2, "none")
+            after_2, record = counts(db)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        return json.dumps({"r1": r1, "after_1": after_1, "r2": r2,
+                           "after_2": after_2, "record": record}, sort_keys=True)
+
+    rounds = [one_round() for _ in range(vec["rounds"])]
+    first = json.loads(rounds[0])
+    r1, r2 = first["r1"], first["r2"]
+    w2_action = r2["ack"]["worker_action"] if r2["ack"] else "NO_ACKNOWLEDGEMENT"
+    if w2_action == "RETURNED_STORED_OUTCOME":
+        w2_detail = ("returned outcome equals the stored record"
+                     if r2["ack"]["outcome"] == first["record"]
+                     else "returned outcome differs from the stored record")
+    elif w2_action == "APPLIED":
+        w2_detail = "ledger entry %d" % r2["ack"]["outcome"]["entry"]
+    else:
+        w2_detail = "worker 2 exited without acknowledging"
+    n = first["after_2"]["effects"]
+    exp = vec["expected"]
+    return {
+        "id": vec["id"],
+        "differs": vec["differs"],
+        "sections": vec["sections"],
+        "psea_verifier": cell(exp["psea_verifier"], p_obs, p_detail),
+        "composition": cell(exp["composition"], c_obs, c_detail),
+        "stage": "executor",
+        "worker_1": {
+            "mode": w1["mode"], "crash": w1["crash"],
+            "acknowledged": r1["ack"] is not None,
+            "exited": r1["exited"],
+        },
+        "state_after_worker_1": cell(exp["state_after_worker_1"], first["after_1"],
+                                     "effects and records for the jti"),
+        "worker_2": cell(exp["worker_2"], w2_action, w2_detail),
+        "state_after_worker_2": first["after_2"],
+        "executor": cell(exp["executor"], applications(n),
+                         "%d ledger entr%s for the jti" % (n, "y" if n == 1 else "ies")),
+        "executor_result": {
+            "requirement": EXECUTOR_REQUIREMENT,
+            "applications": n,
+            "result": "CONFORMANT" if n == 1 else "NON_CONFORMANT",
+        },
+        "rounds": {"count": len(rounds),
+                   "all_identical": all(r == rounds[0] for r in rounds)},
+        "independent_run": "none",
+    }
+
+
 def main():
     spec = load("vectors.json")
     ctx = spec["context"]
@@ -279,6 +409,9 @@ def main():
     rows = []
     for vec in spec["vectors"]:
         if group and vec.get("group") != group:
+            continue
+        if vec.get("stage") == "executor":
+            rows.append(run_executor(vec, ctx, action, approval, action_bytes))
             continue
         if vec.get("presentation") == "concurrent":
             rows.append(run_concurrent(vec, ctx, action, approval, action_bytes))

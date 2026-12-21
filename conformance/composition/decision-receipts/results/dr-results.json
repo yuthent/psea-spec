@@ -474,6 +474,192 @@
     "result": "NON_CONFORMANT"
    },
    "independent_run": "none"
+  },
+  {
+   "id": "DR-C14",
+   "differs": "the DR-V1 proof is admitted once; executor worker 1 writes the effect and the record of the jti in one transaction and dies after the commit, before acknowledging; worker 2 retries the job, finds the record, applies nothing and returns the stored outcome",
+   "sections": "none at the executor; see note",
+   "psea_verifier": {
+    "expected": "ACCEPT",
+    "observed": "ACCEPT",
+    "detail": "VERIFIED",
+    "verdict": "PASS"
+   },
+   "composition": {
+    "expected": "ACCEPT",
+    "observed": "ACCEPT",
+    "detail": "all_checks_hold",
+    "verdict": "PASS"
+   },
+   "stage": "executor",
+   "worker_1": {
+    "mode": "one-transaction",
+    "crash": "after-commit",
+    "acknowledged": false,
+    "exited": "died"
+   },
+   "state_after_worker_1": {
+    "expected": {
+     "effects": 1,
+     "records": 1
+    },
+    "observed": {
+     "effects": 1,
+     "records": 1
+    },
+    "detail": "effects and records for the jti",
+    "verdict": "PASS"
+   },
+   "worker_2": {
+    "expected": "RETURNED_STORED_OUTCOME",
+    "observed": "RETURNED_STORED_OUTCOME",
+    "detail": "returned outcome equals the stored record",
+    "verdict": "PASS"
+   },
+   "state_after_worker_2": {
+    "effects": 1,
+    "records": 1
+   },
+   "executor": {
+    "expected": "APPLIED_ONCE",
+    "observed": "APPLIED_ONCE",
+    "detail": "1 ledger entry for the jti",
+    "verdict": "PASS"
+   },
+   "executor_result": {
+    "requirement": "the effect of one admitted jti is applied once, whichever worker applies it (stated in this vector before the run; draft-yossif-psea-03 states no requirement on the party that applies the effect)",
+    "applications": 1,
+    "result": "CONFORMANT"
+   },
+   "rounds": {
+    "count": 10,
+    "all_identical": true
+   },
+   "independent_run": "none"
+  },
+  {
+   "id": "DR-C15",
+   "differs": "negative control: the DR-V1 proof is admitted once; executor worker 1 commits the effect, then would write the record of the jti in a separate step, and dies between the two; worker 2 retries the job, finds no record and applies the effect a second time",
+   "sections": "none at the executor; see note",
+   "psea_verifier": {
+    "expected": "ACCEPT",
+    "observed": "ACCEPT",
+    "detail": "VERIFIED",
+    "verdict": "PASS"
+   },
+   "composition": {
+    "expected": "ACCEPT",
+    "observed": "ACCEPT",
+    "detail": "all_checks_hold",
+    "verdict": "PASS"
+   },
+   "stage": "executor",
+   "worker_1": {
+    "mode": "separate-steps",
+    "crash": "between-effect-and-record",
+    "acknowledged": false,
+    "exited": "died"
+   },
+   "state_after_worker_1": {
+    "expected": {
+     "effects": 1,
+     "records": 0
+    },
+    "observed": {
+     "effects": 1,
+     "records": 0
+    },
+    "detail": "effects and records for the jti",
+    "verdict": "PASS"
+   },
+   "worker_2": {
+    "expected": "APPLIED",
+    "observed": "APPLIED",
+    "detail": "ledger entry 2",
+    "verdict": "PASS"
+   },
+   "state_after_worker_2": {
+    "effects": 2,
+    "records": 1
+   },
+   "executor": {
+    "expected": "APPLIED_ONCE",
+    "observed": "APPLIED_TWICE",
+    "detail": "2 ledger entries for the jti",
+    "verdict": "FAIL"
+   },
+   "executor_result": {
+    "requirement": "the effect of one admitted jti is applied once, whichever worker applies it (stated in this vector before the run; draft-yossif-psea-03 states no requirement on the party that applies the effect)",
+    "applications": 2,
+    "result": "NON_CONFORMANT"
+   },
+   "rounds": {
+    "count": 10,
+    "all_identical": true
+   },
+   "independent_run": "none"
+  },
+  {
+   "id": "DR-C16",
+   "differs": "the DR-V1 proof is admitted once; executor worker 1 writes the effect and the record of the jti in one transaction and dies before the commit, so neither exists; worker 2 retries the job and applies it once",
+   "sections": "none at the executor; see note",
+   "psea_verifier": {
+    "expected": "ACCEPT",
+    "observed": "ACCEPT",
+    "detail": "VERIFIED",
+    "verdict": "PASS"
+   },
+   "composition": {
+    "expected": "ACCEPT",
+    "observed": "ACCEPT",
+    "detail": "all_checks_hold",
+    "verdict": "PASS"
+   },
+   "stage": "executor",
+   "worker_1": {
+    "mode": "one-transaction",
+    "crash": "before-commit",
+    "acknowledged": false,
+    "exited": "died"
+   },
+   "state_after_worker_1": {
+    "expected": {
+     "effects": 0,
+     "records": 0
+    },
+    "observed": {
+     "effects": 0,
+     "records": 0
+    },
+    "detail": "effects and records for the jti",
+    "verdict": "PASS"
+   },
+   "worker_2": {
+    "expected": "APPLIED",
+    "observed": "APPLIED",
+    "detail": "ledger entry 1",
+    "verdict": "PASS"
+   },
+   "state_after_worker_2": {
+    "effects": 1,
+    "records": 1
+   },
+   "executor": {
+    "expected": "APPLIED_ONCE",
+    "observed": "APPLIED_ONCE",
+    "detail": "1 ledger entry for the jti",
+    "verdict": "PASS"
+   },
+   "executor_result": {
+    "requirement": "the effect of one admitted jti is applied once, whichever worker applies it (stated in this vector before the run; draft-yossif-psea-03 states no requirement on the party that applies the effect)",
+    "applications": 1,
+    "result": "CONFORMANT"
+   },
+   "rounds": {
+    "count": 10,
+    "all_identical": true
+   },
+   "independent_run": "none"
   }
  ]
 }
