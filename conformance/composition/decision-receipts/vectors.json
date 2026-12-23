@@ -208,12 +208,55 @@
   {
    "id": "DR-C17",
    "group": "action-representation",
-   "differs": "the DR-V1 proof with an approval record whose actionDigest is SHA-256 of the same action serialized with its members in another order (same JSON value, other bytes, not RFC 8785)",
+   "differs": "the DR-V1 proof and approval-A, with the action presented with its object members in another order (same JSON value, other bytes, not RFC 8785). Action identity is taken over the RFC 8785 bytes, which are unchanged",
    "sections": "2, 3.13",
    "enrollment": "enrollment/active.json",
+   "action": "action/action-other-serialization.json",
+   "presentations": ["proofs/v1.json"],
+   "expected": {"psea_verifier": "ACCEPT", "composition": "ACCEPT"}
+  },
+  {
+   "id": "DR-C18",
+   "group": "action-representation",
+   "differs": "as DR-C17, with an approval record whose actionDigest was taken over the presented bytes instead of their RFC 8785 serialization",
+   "sections": "2, 3.13",
+   "enrollment": "enrollment/active.json",
+   "action": "action/action-other-serialization.json",
    "approval": "approval/approval-B-other-serialization.json",
    "presentations": ["proofs/v1.json"],
    "expected": {"psea_verifier": "ACCEPT", "composition": "REFUSE"}
+  },
+  {
+   "id": "DR-C19",
+   "group": "action-representation",
+   "differs": "control for DR-C20: an action with an array (legs), its approval record approval-C and a proof over it, presented as approved",
+   "sections": "2, 3.13",
+   "enrollment": "enrollment/active.json",
+   "action": "action/action-array.json",
+   "approval": "approval/approval-C-array.json",
+   "presentations": ["proofs/v-array.json"],
+   "expected": {"psea_verifier": "ACCEPT", "composition": "ACCEPT"}
+  },
+  {
+   "id": "DR-C20",
+   "group": "action-representation",
+   "differs": "as DR-C19, with the legs array presented in the other order. RFC 8785 keeps array order, so this is another action",
+   "sections": "2, 3.13",
+   "enrollment": "enrollment/active.json",
+   "action": "action/action-array-reordered.json",
+   "approval": "approval/approval-C-array.json",
+   "presentations": ["proofs/v-array.json"],
+   "expected": {"psea_verifier": "REFUSE", "composition": "REFUSE"}
+  },
+  {
+   "id": "DR-C21",
+   "group": "action-representation",
+   "differs": "the DR-V1 proof and approval-A, with an action presented whose amount is 501 instead of 500: proof and record agree with each other, the action at the relying party does not",
+   "sections": "2, 3.13",
+   "enrollment": "enrollment/active.json",
+   "action": "action/action-semantic-change.json",
+   "presentations": ["proofs/v1.json"],
+   "expected": {"psea_verifier": "REFUSE", "composition": "REFUSE"}
   }
  ]
 }

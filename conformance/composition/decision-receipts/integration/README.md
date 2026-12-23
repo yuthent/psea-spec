@@ -3,7 +3,7 @@
 This is the PSEA side of the integration test proposed by Kayode Elekula on
 the RATS list on 10 November 2026, with the decision-receipts side of
 draft-gruszka-audit-decision-receipts. It reuses the vectors of this set and
-adds one (DR-C17). It is not a normative part of either document.
+adds five (DR-C17 to DR-C21). It is not a normative part of either document.
 
 ## Scope
 
@@ -35,6 +35,29 @@ The correlation is `jti` of the proof equals `approvalId` of the approval
 record. A decision receipt cites the approval record and the PSEA token in
 `inputSnapshot`.
 
+## Action identity
+
+Both sides derive the identity of an action the same way: SHA-256 over the
+RFC 8785 (JCS) serialization of the action, before any digest is computed or
+compared. -03 Section 2 already requires this for `psea_payload_hash`.
+draft-gruszka-audit-decision-receipts-05 hashes the action bytes as supplied
+(Section 3.2, step 10) and does not prescribe JCS for them, so for this test
+it is a requirement of the composition, stated here, and not a property
+either document gives on its own.
+
+- Object member order does not change the identity. RFC 8785 sorts members.
+- Array order and values do. RFC 8785 keeps array order, so a reordered
+  array is another action.
+- The rule covers action identity only. The compact JWS and the signed
+  decision receipt payload are still verified over their exact received
+  bytes.
+
+Kayode Elekula pointed this out on the RATS list on 23 December 2026
+(message-id
+`CANjsqsgV92vJwcOjxC=GTu+it0v5tSWzqPwrrKUPU-oRgTtHOg@mail.gmail.com`). In
+commit 4fa5720 the composition compared the presented bytes, and DR-C17
+expected a refusal for a reordered object. That was wrong and is corrected.
+
 ## The four digests
 
 `handoff.json` keeps these apart. They are four commitments, not one.
@@ -42,7 +65,7 @@ record. A decision receipt cites the approval record and the PSEA token in
 | Digest | Over | Form |
 |---|---|---|
 | `psea_payload_hash` | RFC 8785 action bytes | standard base64 with padding, inside the signed token |
-| `actionDigest` | the action bytes as the approval record states them | hex |
+| `actionDigest` | RFC 8785 action bytes, as the approval record states them | hex |
 | approval record digest | the exact bytes of the approval record file | hex |
 | PSEA token digest | the exact compact JWS bytes of the `.jws` file (ASCII, no trailing newline) | hex |
 
@@ -64,7 +87,7 @@ token are both these octets.
 | 2 subject mismatch | DR-C1 | ACCEPT | REFUSE | no allowing decision |
 | 3 enrollment substitution or lifecycle | DR-C2, DR-C3, DR-C4 | REFUSE | REFUSE | no allowing decision |
 | 4 approval-event mismatch | DR-C5 | ACCEPT | REFUSE | no allowing decision |
-| 5 action-representation mismatch | DR-C6, DR-C17 | C6 REFUSE, C17 ACCEPT | REFUSE | no allowing decision |
+| 5 action-representation mismatch | DR-C6, DR-C17 to DR-C21 | C17, C18, C19 ACCEPT; C6, C20, C21 REFUSE | C17, C19 ACCEPT; the rest REFUSE | an allowing decision for C17 and C19 only |
 | 6 replay or duplicate consumption | DR-C7, C8, C9, C12, C13 | C9 and C13 ACCEPT twice | C9 and C13 ACCEPT twice | at most one allowing decision for approval-A |
 | 7 outcome-binding failure | none | | | outcome receipts naming another decision, action or executor fail |
 
@@ -82,17 +105,24 @@ the second use is what the case tests on that side.
 Case 7 is on the decision-receipts side only. The PSEA side supplies the
 DR-V1 inputs and nothing else.
 
-### DR-C17: same action, other bytes
+### Case 5: action representation
 
--03 Section 2 requires RFC 8785 for the bytes behind `psea_payload_hash`. An
-approval record states `actionDigest` over whatever bytes its producer
-hashed. DR-C17 gives the DR-V1 proof an approval record whose `actionDigest`
-is SHA-256 of `../action/action-other-serialization.json`: the same JSON
-value with its members in another order, so other bytes. The PSEA Verifier
-accepts the proof, because the proof is over the RFC 8785 bytes. The
-composition refuses with `action_digest_mismatch`, because it compares
-octets, not JSON values. DR-C6 is the other half of case 5: a different
-action value, refused by the PSEA Verifier itself.
+| Vector | Presented action | Approval record | PSEA Verifier | Composition |
+|---|---|---|---|---|
+| DR-C6 | the DR-V1 action | approval-A; the proof is over amount 501 | REFUSE | REFUSE |
+| DR-C17 | the DR-V1 action, object members in another order | approval-A | ACCEPT | ACCEPT |
+| DR-C18 | as DR-C17 | approval-B, `actionDigest` over the presented bytes, not their JCS form | ACCEPT | REFUSE |
+| DR-C19 | an action with an array, as approved | approval-C | ACCEPT | ACCEPT |
+| DR-C20 | as DR-C19, array in the other order | approval-C | REFUSE | REFUSE |
+| DR-C21 | the DR-V1 action with amount 501 | approval-A | REFUSE | REFUSE |
+
+DR-C17 is the same action in other bytes, and it is accepted. DR-C18 is a
+record that does not follow the action-identity rule; it is refused.
+DR-C19 is the control for DR-C20: it shows the array proof and record are
+valid, so the refusal in DR-C20 comes from the array order. In DR-C21 the
+proof and the record agree with each other and the action at the relying
+party does not. The inputs of DR-C19 and DR-C20 were signed once by
+`../gen_array.py` with the set's test key.
 
 ## Pass and fail
 
@@ -130,7 +160,7 @@ The test is not complete until it is.
 - The receipt side's current revision. The set was built against -05 field
   names. Whether approval-A is a valid record under the current revision is
   for that side to say.
-- A second implementation of the PSEA side for DR-C8 to DR-C17. The one
+- A second implementation of the PSEA side for DR-C8 to DR-C21. The one
   independent run recorded covers DR-V1 to DR-C7 (`../README.md`,
   "Independent runs").
 
@@ -144,6 +174,7 @@ python3 integration.py --check
 ( cd results && shasum -a 256 -c dr-results.sha256 )
 ```
 
-`integration.py` writes `handoff.json`, `tokens/`, and the two DR-C17
-fixtures from the committed files; nothing is signed, so the output does not
-change between runs. `--check` compares and writes nothing.
+`integration.py` writes `handoff.json`, `tokens/`, and the unsigned
+action-representation fixtures (the reordered, array-reordered and changed
+actions, and approval-B) from the committed files; nothing is signed, so the
+output does not change between runs. `--check` compares and writes nothing.

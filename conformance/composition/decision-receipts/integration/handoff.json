@@ -3,9 +3,10 @@
  "profile": "draft-yossif-psea-03",
  "counterpart": "draft-gruszka-audit-decision-receipts (the set was built against -05; the receipt side runs its current revision)",
  "correlation": "proof jti == approval record approvalId",
+ "action_identity": "SHA-256 over the RFC 8785 serialization of the action, on both sides, before any digest is computed or compared. Object member order does not change it; array order and values do. The compact JWS and the signed receipt payload are still verified over their exact received bytes",
  "four_digests": {
   "psea_payload_hash": "SHA-256 of the RFC 8785 action bytes, standard base64 with padding, inside the signed token",
-  "actionDigest": "SHA-256 of the action bytes as the approval record states it, hex; equal as octets to psea_payload_hash when both sides hashed the same bytes",
+  "actionDigest": "SHA-256 of the RFC 8785 action bytes as the approval record states it, hex; equal as octets to psea_payload_hash",
   "approval_record.sha256": "SHA-256 of the exact approval record file bytes (its RFC 8785 serialization)",
   "psea_token.sha256": "SHA-256 of the exact compact JWS bytes in the .jws file (ASCII, no trailing newline)",
   "note": "Four separate commitments. A digest commits to bytes; it does not show the proof is valid. The token itself has to be verified against the enrollment record."
@@ -28,6 +29,11 @@
     {
      "id": "DR-V1",
      "differs": "nothing; all consistent",
+     "presented_action": {
+      "file": "action/action.json",
+      "sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f",
+      "identity_sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f"
+     },
      "enrollment": {
       "file": "enrollment/active.json",
       "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
@@ -62,6 +68,11 @@
     {
      "id": "DR-C1",
      "differs": "enrollment subject (bob) != approval approver (alice); proof valid",
+     "presented_action": {
+      "file": "action/action.json",
+      "sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f",
+      "identity_sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f"
+     },
      "enrollment": {
       "file": "enrollment/subject-mismatch.json",
       "sha256": "12f1c173533ed7919d44ece08e90156a38780c251481c6c2dc5e75fdc5cbff6b"
@@ -98,6 +109,11 @@
     {
      "id": "DR-C2",
      "differs": "enrollment state revoked",
+     "presented_action": {
+      "file": "action/action.json",
+      "sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f",
+      "identity_sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f"
+     },
      "enrollment": {
       "file": "enrollment/revoked.json",
       "sha256": "8fc73a5549131a6cfd8ec92812cc8d38f8dd474f66d219fa5da356b58e3fb2ee"
@@ -122,6 +138,11 @@
     {
      "id": "DR-C3",
      "differs": "enrollment state suspended",
+     "presented_action": {
+      "file": "action/action.json",
+      "sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f",
+      "identity_sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f"
+     },
      "enrollment": {
       "file": "enrollment/suspended.json",
       "sha256": "8e36218e1811e4babc59c1345b3e5a42337936855984afe126cf75387aa06c8e"
@@ -146,6 +167,11 @@
     {
      "id": "DR-C4",
      "differs": "proof signed by a key that is not the enrolled key",
+     "presented_action": {
+      "file": "action/action.json",
+      "sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f",
+      "identity_sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f"
+     },
      "enrollment": {
       "file": "enrollment/active.json",
       "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
@@ -180,6 +206,11 @@
     {
      "id": "DR-C5",
      "differs": "valid proof, same subject and action, jti != approvalId",
+     "presented_action": {
+      "file": "action/action.json",
+      "sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f",
+      "identity_sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f"
+     },
      "enrollment": {
       "file": "enrollment/active.json",
       "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
@@ -208,13 +239,22 @@
    "name": "action-representation mismatch",
    "vectors": [
     "DR-C6",
-    "DR-C17"
+    "DR-C17",
+    "DR-C18",
+    "DR-C19",
+    "DR-C20",
+    "DR-C21"
    ],
-   "receipt_side": "no decision that allows the action",
+   "receipt_side": "action identity is SHA-256 over the RFC 8785 serialization of the action on both sides. DR-C17 and DR-C19: a decision that allows the action (object member order does not change the action). DR-C6, DR-C18, DR-C20, DR-C21: no decision that allows the action",
    "psea_side": [
     {
      "id": "DR-C6",
      "differs": "proof over different action bytes (amount 501 instead of 500)",
+     "presented_action": {
+      "file": "action/action.json",
+      "sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f",
+      "identity_sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f"
+     },
      "enrollment": {
       "file": "enrollment/active.json",
       "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
@@ -238,7 +278,41 @@
     },
     {
      "id": "DR-C17",
-     "differs": "the DR-V1 proof with an approval record whose actionDigest is SHA-256 of the same action serialized with its members in another order (same JSON value, other bytes, not RFC 8785)",
+     "differs": "the DR-V1 proof and approval-A, with the action presented with its object members in another order (same JSON value, other bytes, not RFC 8785). Action identity is taken over the RFC 8785 bytes, which are unchanged",
+     "presented_action": {
+      "file": "action/action-other-serialization.json",
+      "sha256": "927bfcc0080555fc20f02880bc2216286ba516936f1a26710f53315dc4ebfae0",
+      "identity_sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f"
+     },
+     "enrollment": {
+      "file": "enrollment/active.json",
+      "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
+     },
+     "approval_record": {
+      "file": "approval/approval-A.json",
+      "sha256": "2cdaa4b35223781302321713c7d6076f22464f53702e822a98050a162814398e"
+     },
+     "psea_token": {
+      "file": "integration/tokens/v1.jws",
+      "sha256": "906261a9586d4de609a7d22e4df972e1207110981b2dace713c0cd13e0aae29f",
+      "jti": "BgVXFoeczie5vAc-",
+      "psea_payload_hash": "xO32OZL4SXUZpCltNVnDcHf3q7P2lRmF+Cr3pRDekC8="
+     },
+     "presentations": 1,
+     "psea_side_recorded": {
+      "psea_verifier": "ACCEPT",
+      "composition": "ACCEPT",
+      "detail": "all_checks_hold"
+     }
+    },
+    {
+     "id": "DR-C18",
+     "differs": "as DR-C17, with an approval record whose actionDigest was taken over the presented bytes instead of their RFC 8785 serialization",
+     "presented_action": {
+      "file": "action/action-other-serialization.json",
+      "sha256": "927bfcc0080555fc20f02880bc2216286ba516936f1a26710f53315dc4ebfae0",
+      "identity_sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f"
+     },
      "enrollment": {
       "file": "enrollment/active.json",
       "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
@@ -259,6 +333,93 @@
       "composition": "REFUSE",
       "detail": "action_digest_mismatch"
      }
+    },
+    {
+     "id": "DR-C19",
+     "differs": "control for DR-C20: an action with an array (legs), its approval record approval-C and a proof over it, presented as approved",
+     "presented_action": {
+      "file": "action/action-array.json",
+      "sha256": "c27f0782fa23ca2a70ce451ba985d23fc23ec8e8c72c38733621d3acd8e54efc",
+      "identity_sha256": "c27f0782fa23ca2a70ce451ba985d23fc23ec8e8c72c38733621d3acd8e54efc"
+     },
+     "enrollment": {
+      "file": "enrollment/active.json",
+      "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
+     },
+     "approval_record": {
+      "file": "approval/approval-C-array.json",
+      "sha256": "aacd80f2f169be58fbf6b07ffd9b0915e4d4a6c0e1e7e8cf7cafd8dff976558d"
+     },
+     "psea_token": {
+      "file": "integration/tokens/v-array.jws",
+      "sha256": "fdc920ea1b4e54321cba7421539ec4def7122d30ff134460e6c4be4adb8467af",
+      "jti": "dr-array-approval-1",
+      "psea_payload_hash": "wn8HgvojyipwzkUbqYXSP8I+yOjHLDhzNiHTrNjlTvw="
+     },
+     "presentations": 1,
+     "psea_side_recorded": {
+      "psea_verifier": "ACCEPT",
+      "composition": "ACCEPT",
+      "detail": "all_checks_hold"
+     }
+    },
+    {
+     "id": "DR-C20",
+     "differs": "as DR-C19, with the legs array presented in the other order. RFC 8785 keeps array order, so this is another action",
+     "presented_action": {
+      "file": "action/action-array-reordered.json",
+      "sha256": "6bfa7e049fa82cb34572d39ff38b1766abc14b3a16b1670e5474526f6de5afcc",
+      "identity_sha256": "6bfa7e049fa82cb34572d39ff38b1766abc14b3a16b1670e5474526f6de5afcc"
+     },
+     "enrollment": {
+      "file": "enrollment/active.json",
+      "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
+     },
+     "approval_record": {
+      "file": "approval/approval-C-array.json",
+      "sha256": "aacd80f2f169be58fbf6b07ffd9b0915e4d4a6c0e1e7e8cf7cafd8dff976558d"
+     },
+     "psea_token": {
+      "file": "integration/tokens/v-array.jws",
+      "sha256": "fdc920ea1b4e54321cba7421539ec4def7122d30ff134460e6c4be4adb8467af",
+      "jti": "dr-array-approval-1",
+      "psea_payload_hash": "wn8HgvojyipwzkUbqYXSP8I+yOjHLDhzNiHTrNjlTvw="
+     },
+     "presentations": 1,
+     "psea_side_recorded": {
+      "psea_verifier": "REFUSE",
+      "composition": "REFUSE",
+      "detail": "psea_verifier_refused,action_digest_mismatch"
+     }
+    },
+    {
+     "id": "DR-C21",
+     "differs": "the DR-V1 proof and approval-A, with an action presented whose amount is 501 instead of 500: proof and record agree with each other, the action at the relying party does not",
+     "presented_action": {
+      "file": "action/action-semantic-change.json",
+      "sha256": "242aad73318c6b7b039d58815f7e9d63835439f784fc0f9b633aff6d582047a9",
+      "identity_sha256": "242aad73318c6b7b039d58815f7e9d63835439f784fc0f9b633aff6d582047a9"
+     },
+     "enrollment": {
+      "file": "enrollment/active.json",
+      "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
+     },
+     "approval_record": {
+      "file": "approval/approval-A.json",
+      "sha256": "2cdaa4b35223781302321713c7d6076f22464f53702e822a98050a162814398e"
+     },
+     "psea_token": {
+      "file": "integration/tokens/v1.jws",
+      "sha256": "906261a9586d4de609a7d22e4df972e1207110981b2dace713c0cd13e0aae29f",
+      "jti": "BgVXFoeczie5vAc-",
+      "psea_payload_hash": "xO32OZL4SXUZpCltNVnDcHf3q7P2lRmF+Cr3pRDekC8="
+     },
+     "presentations": 1,
+     "psea_side_recorded": {
+      "psea_verifier": "REFUSE",
+      "composition": "REFUSE",
+      "detail": "psea_verifier_refused,action_digest_mismatch"
+     }
     }
    ]
   },
@@ -277,6 +438,11 @@
     {
      "id": "DR-C7",
      "differs": "the DR-V1 proof presented a second time to the same Verifier; the result recorded is the second presentation's",
+     "presented_action": {
+      "file": "action/action.json",
+      "sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f",
+      "identity_sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f"
+     },
      "enrollment": {
       "file": "enrollment/active.json",
       "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
@@ -301,6 +467,11 @@
     {
      "id": "DR-C8",
      "differs": "the DR-V1 proof presented once at each of two enforcement points of one deployment (same iss, same aud) that share one jti finalization index; the result recorded is the second point's",
+     "presented_action": {
+      "file": "action/action.json",
+      "sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f",
+      "identity_sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f"
+     },
      "enrollment": {
       "file": "enrollment/active.json",
       "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
@@ -325,6 +496,11 @@
     {
      "id": "DR-C9",
      "differs": "the DR-V1 proof presented once at each of two enforcement points of one deployment (same iss, same aud) that keep independent jti finalization indexes; the result recorded is the second point's",
+     "presented_action": {
+      "file": "action/action.json",
+      "sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f",
+      "identity_sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f"
+     },
      "enrollment": {
       "file": "enrollment/active.json",
       "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
@@ -349,6 +525,11 @@
     {
      "id": "DR-C12",
      "differs": "the DR-V1 proof submitted at the same moment to two enforcement points of one deployment (same iss, same aud) that share one jti finalization index behind one serializing authority; either point may win; the result recorded is the other submission's",
+     "presented_action": {
+      "file": "action/action.json",
+      "sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f",
+      "identity_sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f"
+     },
      "enrollment": {
       "file": "enrollment/active.json",
       "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
@@ -373,6 +554,11 @@
     {
      "id": "DR-C13",
      "differs": "the DR-V1 proof submitted at the same moment to two enforcement points of one deployment (same iss, same aud) that keep independent jti finalization indexes; the result recorded is the second admission",
+     "presented_action": {
+      "file": "action/action.json",
+      "sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f",
+      "identity_sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f"
+     },
      "enrollment": {
       "file": "enrollment/active.json",
       "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"

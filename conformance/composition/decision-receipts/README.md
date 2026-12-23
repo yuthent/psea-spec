@@ -16,12 +16,13 @@ Every vector states two expected results before the run.
 | Column | Who decides | What it checks |
 |---|---|---|
 | `psea_verifier` | The reference Verifier in `conformance/src/psea.py` | Everything that Verifier implements: header, signature under the enrolled key, Section 3.14 enrollment state, Section 3.5 claim set, iss/aud/op/tier, freshness, jti and counter replay, UV anchoring, action binding |
-| `composition` | `compose()` in `run.py` | ACCEPT only if `psea_verifier` is ACCEPT **and** all four hold: (1) enrollment state is `active`; (2) enrollment `subject` equals the approval `approver` (principal.id); (3) SHA-256 of the action bytes equals the approval `actionDigest` and equals the decoded `psea_payload_hash`; (4) proof `jti` equals `approvalId` |
+| `composition` | `compose()` in `run.py` | ACCEPT only if `psea_verifier` is ACCEPT **and** all four hold: (1) enrollment state is `active`; (2) enrollment `subject` equals the approval `approver` (principal.id); (3) SHA-256 of the RFC 8785 serialization of the presented action equals the approval `actionDigest` and equals the decoded `psea_payload_hash`; (4) proof `jti` equals `approvalId` |
 
-`compose()` performs no other check. DR-C17 carries its own approval record;
-every other vector uses `approval/approval-A.json`. Where the composition
+`compose()` performs no other check. DR-C17 to DR-C21 carry their own
+presented action, and DR-C18 to DR-C20 their own approval record; every other
+vector uses `action/action.json` and `approval/approval-A.json`. Where the composition
 refuses because the PSEA Verifier refused, its detail says `psea_verifier_refused` (C2, C3, C4, C6,
-C7, C8, C10, C11, C12), alongside any of its own checks that also fail.
+C7, C8, C10, C11, C12, C20, C21), alongside any of its own checks that also fail.
 
 ## Vectors
 
@@ -44,12 +45,18 @@ C7, C8, C10, C11, C12), alongside any of its own checks that also fail.
 | DR-C14 | The DR-V1 proof is admitted; executor worker 1 writes the effect and the jti record in one transaction and dies after the commit; worker 2 retries | ACCEPT | ACCEPT |
 | DR-C15 | As DR-C14, but the effect and the jti record are written in separate steps and worker 1 dies between them | ACCEPT | ACCEPT |
 | DR-C16 | As DR-C14, but worker 1 dies before the commit | ACCEPT | ACCEPT |
-| DR-C17 | The DR-V1 proof with an approval record whose `actionDigest` is over another serialization of the same action (members in another order) | ACCEPT | REFUSE |
+| DR-C17 | The DR-V1 proof and approval-A, with the action presented with its object members in another order | ACCEPT | ACCEPT |
+| DR-C18 | As DR-C17, with an approval record whose `actionDigest` is over the presented bytes, not their RFC 8785 serialization | ACCEPT | REFUSE |
+| DR-C19 | Control for DR-C20: an action with an array, its approval record (approval-C) and a proof over it, presented as approved | ACCEPT | ACCEPT |
+| DR-C20 | As DR-C19, with the array presented in the other order | REFUSE | REFUSE |
+| DR-C21 | The DR-V1 proof and approval-A, with the action presented with amount 501 | REFUSE | REFUSE |
 
 No vector is NOT_REPRESENTABLE. DR-C9 and DR-C13 fail on purpose; see below.
 DR-C14 to DR-C16 carry a third result, `executor`, and DR-C15 fails there on
-purpose; see "Group `executor-retry`". DR-C17 is the group
-`action-representation`; see `integration/README.md`.
+purpose; see "Group `executor-retry`". DR-C17 to DR-C21 are the
+group `action-representation`; see "Action digest correspondence" and
+`integration/README.md`. DR-C17 was changed on 23 December 2026: in commit
+4fa5720 it expected a refusal for a reordered object, which was wrong.
 
 ### C2 and C3: Section 3.14
 
@@ -252,9 +259,17 @@ the same result.
   `validUntil` complete the record so that a verifier needs no reconstruction.
   `approvedAt` and `validUntil` are the `iat` and `exp` of the DR-V1 proof.
 - `action/action-other-serialization.json` and
-  `approval/approval-B-other-serialization.json`: the DR-C17 inputs, written
-  by `integration.py` from `action/action.json` and `approval/approval-A.json`.
-  The action file is deliberately not RFC 8785 canonical.
+  `approval/approval-B-other-serialization.json`: the DR-C17 and DR-C18
+  inputs, written by `integration.py` from `action/action.json` and
+  `approval/approval-A.json`. The action file is deliberately not RFC 8785
+  canonical.
+- `action/action-array.json`, `approval/approval-C-array.json` and
+  `proofs/v-array.json`: the DR-C19 and DR-C20 inputs, signed once by
+  `gen_array.py` with the committed test key. `gen_array.py` refuses to run
+  if they exist.
+- `action/action-array-reordered.json` and
+  `action/action-semantic-change.json`: the presented actions of DR-C20 and
+  DR-C21, written by `integration.py`.
 - `proofs/*.json`: PSEA -03 proofs produced by the reference Attester in
   `conformance/src/psea.py` via `gen.py`. None was written by hand. All share
   iat 1794208809 and exp 1794209109. `run.py` verifies at a fixed time inside
@@ -290,10 +305,17 @@ check sees a mismatch. Exercised by DR-C1.
 
 ### Action digest correspondence
 
-SHA-256 over the RFC 8785 action bytes must equal the approval `actionDigest`
-and must equal the decoded `psea_payload_hash`. The values are compared as
-octets: `actionDigest` is hex, `psea_payload_hash` is standard base64 with
-padding. Exercised by DR-C6.
+SHA-256 over the RFC 8785 serialization of the action as presented must equal
+the approval `actionDigest` and must equal the decoded `psea_payload_hash`.
+The composition parses the presented action and serializes it under RFC 8785
+before hashing; it never hashes the presented bytes as they are. Object member
+order therefore does not change the result, and array order does. The values
+are compared as octets: `actionDigest` is hex, `psea_payload_hash` is standard
+base64 with padding. Exercised by DR-C6 and DR-C17 to DR-C21.
+
+Decision receipts -05 hashes the action bytes as supplied (Section 3.2,
+step 10). Deriving them under RFC 8785 is a requirement of this composition,
+not of either document; see `integration/README.md`, "Action identity".
 
 ### Approval-event correlation
 
@@ -327,7 +349,9 @@ file is its RFC 8785 serialization.
 | DR-C12 | PSEA verifier at the point that did not win | `JTI_REPLAY` (the other point accepted) |
 | DR-C13 | nobody | accepted at both points; deployment non-conformant under Section 6.5 |
 | DR-C14 to DR-C16 | nobody | admitted once; these vectors test the executor after admission |
-| DR-C17 | composition check | `action_digest_mismatch` |
+| DR-C18 | composition check | `action_digest_mismatch` |
+| DR-C20 | PSEA verifier | `DIGEST_MISMATCH` (array order) |
+| DR-C21 | PSEA verifier | `DIGEST_MISMATCH` (amount) |
 
 At-most-once consumption of an approval is the receipt side's check and is not
 exercised by these vectors.
@@ -349,7 +373,7 @@ on 11 November 2026. He permits citing it.
   action bytes.
 - Not measured: the checks only a PSEA Verifier makes (claims, freshness,
   counter, UV).
-- Not covered: DR-C8 to DR-C17. They were added after this run.
+- Not covered: DR-C8 to DR-C21. They were added after this run.
 
 ## Integration test with the decision-receipts side
 
@@ -392,7 +416,7 @@ To run only the `enforcement-points` group (DR-C8 to DR-C13):
 python3 run.py --group enforcement-points --check
 ```
 
-To run only DR-C17, and to check the integration inputs:
+To run only DR-C17 to DR-C21, and to check the integration inputs:
 
 ```
 python3 run.py --group action-representation --check
@@ -415,4 +439,4 @@ run while `keys/test-es256.jwk` exists, because ECDSA signatures are
 randomized and regenerating would replace every proof.
 
 Status: one independent cross-run recorded for DR-V1 to DR-C7; see
-"Independent runs" above. None for DR-C8 to DR-C17.
+"Independent runs" above. None for DR-C8 to DR-C21.

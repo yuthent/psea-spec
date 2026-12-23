@@ -4,10 +4,17 @@ Writes, from the committed fixtures and nothing else:
 
   action/action-other-serialization.json
       the DR-V1 action with its members in another order: same JSON value,
-      different bytes, not RFC 8785 canonical (input of DR-C17)
+      different bytes, not RFC 8785 canonical (input of DR-C17 and DR-C18)
   approval/approval-B-other-serialization.json
-      approval-A with actionDigest taken over those other bytes, written as
-      its RFC 8785 serialization (input of DR-C17)
+      approval-A with actionDigest taken over those other bytes instead of
+      their RFC 8785 serialization, written as its own RFC 8785 serialization
+      (input of DR-C18, the record that does not follow the action-identity
+      rule)
+  action/action-array-reordered.json
+      the DR-C19 action with its legs array in the other order (input of
+      DR-C20)
+  action/action-semantic-change.json
+      the DR-V1 action with amount 501 (input of DR-C21)
   integration/tokens/*.jws
       the exact compact JWS bytes of every proof the integration uses: ASCII,
       no trailing newline.  These are the bytes an inputSnapshot entry for
@@ -29,6 +36,8 @@ from jcs import canonicalize
 
 OTHER_ACTION = "action/action-other-serialization.json"
 APPROVAL_B = "approval/approval-B-other-serialization.json"
+ARRAY_REORDERED = "action/action-array-reordered.json"
+SEMANTIC_CHANGE = "action/action-semantic-change.json"
 HANDOFF = "integration/handoff.json"
 
 # The cases Kayode Elekula listed on rats@ on 10 November 2026, which the
@@ -55,8 +64,12 @@ CASES = [
      "receipt_side": "no decision that allows the action: the proof's jti "
                      "is not the approvalId of the record it is cited with"},
     {"case": 5, "name": "action-representation mismatch",
-     "vectors": ["DR-C6", "DR-C17"],
-     "receipt_side": "no decision that allows the action"},
+     "vectors": ["DR-C6", "DR-C17", "DR-C18", "DR-C19", "DR-C20", "DR-C21"],
+     "receipt_side": "action identity is SHA-256 over the RFC 8785 "
+                     "serialization of the action on both sides. DR-C17 and "
+                     "DR-C19: a decision that allows the action (object member "
+                     "order does not change the action). DR-C6, DR-C18, "
+                     "DR-C20, DR-C21: no decision that allows the action"},
     {"case": 6, "name": "replay or duplicate consumption",
      "vectors": ["DR-C7", "DR-C8", "DR-C9", "DR-C12", "DR-C13"],
      "receipt_side": "at most one decision that allows the action for "
@@ -97,6 +110,12 @@ def outputs():
     b["actionDigest"] = {"sha256": sha256_hex(other)}
     out[APPROVAL_B] = canonicalize(b)
 
+    arr = json.loads(read("action/action-array.json"))
+    reordered = dict(arr, legs=list(reversed(arr["legs"])))
+    assert reordered != arr
+    out[ARRAY_REORDERED] = canonicalize(reordered)
+    out[SEMANTIC_CHANGE] = canonicalize(dict(action, amount=action["amount"] + 1))
+
     spec = json.loads(read("vectors.json"))
     results = {r["id"]: r for r in json.loads(read("results/dr-results.json"))["rows"]}
     vectors = {v["id"]: v for v in spec["vectors"]}
@@ -122,10 +141,14 @@ def outputs():
         appr = out[appr_rel] if appr_rel in out else read(appr_rel)
         claims = json.loads(base64.urlsafe_b64decode(
             tok.split(b".")[1] + b"=" * (-len(tok.split(b".")[1]) % 4)))
-        r = results[vid]
+        r = results.get(vid)
+        act_rel = v.get("action", spec["context"]["action"])
+        act = out[act_rel] if act_rel in out else read(act_rel)
         return {
             "id": vid,
             "differs": v["differs"],
+            "presented_action": dict(fileref(act_rel, act), identity_sha256=sha256_hex(
+                canonicalize(json.loads(act)))),
             "enrollment": fileref(v["enrollment"]),
             "approval_record": fileref(appr_rel, appr),
             "psea_token": {"file": jws_path, "sha256": sha256_hex(tok),
@@ -133,7 +156,9 @@ def outputs():
                            "psea_payload_hash": claims["psea_payload_hash"]},
             "presentations": len(v.get("presentations", [])) or
                              len(v.get("enforcement_points", [])) or 1,
-            "psea_side_recorded": {
+            # None only on the first pass after a vector is added, before
+            # run.py has recorded it; --check then fails until it is.
+            "psea_side_recorded": None if r is None else {
                 "psea_verifier": r["psea_verifier"]["observed"],
                 "composition": r["composition"]["observed"],
                 "detail": r["composition"]["detail"],
@@ -148,12 +173,18 @@ def outputs():
         "counterpart": "draft-gruszka-audit-decision-receipts (the set was built "
                        "against -05; the receipt side runs its current revision)",
         "correlation": "proof jti == approval record approvalId",
+        "action_identity": "SHA-256 over the RFC 8785 serialization of the "
+                           "action, on both sides, before any digest is "
+                           "computed or compared. Object member order does not "
+                           "change it; array order and values do. The compact "
+                           "JWS and the signed receipt payload are still "
+                           "verified over their exact received bytes",
         "four_digests": {
             "psea_payload_hash": "SHA-256 of the RFC 8785 action bytes, standard "
                                  "base64 with padding, inside the signed token",
-            "actionDigest": "SHA-256 of the action bytes as the approval record "
-                            "states it, hex; equal as octets to psea_payload_hash "
-                            "when both sides hashed the same bytes",
+            "actionDigest": "SHA-256 of the RFC 8785 action bytes as the "
+                            "approval record states it, hex; equal as octets to "
+                            "psea_payload_hash",
             "approval_record.sha256": "SHA-256 of the exact approval record file "
                                       "bytes (its RFC 8785 serialization)",
             "psea_token.sha256": "SHA-256 of the exact compact JWS bytes in the "

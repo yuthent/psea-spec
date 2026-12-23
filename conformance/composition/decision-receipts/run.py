@@ -17,17 +17,19 @@ the Verifier admitted the proof; see run_executor().  DR-C15 is recorded as
 FAIL on purpose: it is the negative control, the effect and the record of the
 jti written in separate steps.
 
-DR-C17 cites the DR-V1 proof with an approval record whose actionDigest was
-taken over another serialization of the same action.  It carries its own
-approval record ("approval" in vectors.json); every other vector uses the one
-in the context.
+DR-C17 to DR-C21 test action identity.  The composition derives it as
+SHA-256 over the RFC 8785 serialization of the action as presented, never over
+the presented bytes themselves.  A vector may carry its own presented action
+("action" in vectors.json) and its own approval record ("approval"); every
+other vector uses the ones in the context.  DR-C19 and DR-C20 use the inputs
+gen_array.py produced.
 
   python3 run.py --group enforcement-points [--check]
                             only DR-C8 to DR-C13
   python3 run.py --group executor-retry [--check]
                             only DR-C14 to DR-C16
   python3 run.py --group action-representation [--check]
-                            only DR-C17
+                            only DR-C17 to DR-C21
 
   python3 run.py            print the result JSON
   python3 run.py --check    also compare it with results/dr-results.json
@@ -92,7 +94,8 @@ def compose(psea_observed, enrollment, approval, action_bytes, token):
     Accept only if the PSEA Verifier accepted the proof and all four hold:
       1. enrollment state is active
       2. enrollment subject == approval approver (principal.id)
-      3. SHA-256(action bytes) == approval actionDigest == decoded psea_payload_hash
+      3. SHA-256(RFC 8785 serialization of the presented action)
+         == approval actionDigest == decoded psea_payload_hash
       4. proof jti == approvalId (correlation agreed with the decision-receipts side)
     At-most-once is not checked here.  Replay is refused by the PSEA Verifier's
     own state, and that refusal reaches this column through psea_observed.
@@ -105,7 +108,10 @@ def compose(psea_observed, enrollment, approval, action_bytes, token):
     if enrollment["subject"] != approval["approver"]:
         failed.append("subject!=approver")
     claims = token_claims(token)
-    action_hex = hashlib.sha256(action_bytes).hexdigest()
+    # Action identity: the JCS bytes of the action, whatever its member order
+    # on arrival.  Array order is kept by RFC 8785, so a reordered array is
+    # another action.
+    action_hex = hashlib.sha256(canonicalize(json.loads(action_bytes))).hexdigest()
     proof_hex = base64.b64decode(claims["psea_payload_hash"]).hex()
     if not (action_hex == approval["actionDigest"]["sha256"] == proof_hex):
         failed.append("action_digest_mismatch")
@@ -433,17 +439,19 @@ def main():
             continue
         enrollment = load(vec["enrollment"])
         verifier = Verifier(build_enrollment(enrollment), ctx["iss"], ctx["aud"])
+        vec_action_bytes = load_bytes(vec["action"]) if "action" in vec else action_bytes
+        vec_action = json.loads(vec_action_bytes)
         for rel in vec["presentations"]:
             token = load(rel)["token"]
-            p_obs, p_detail = psea_verify(verifier, token, action, ctx)
+            p_obs, p_detail = psea_verify(verifier, token, vec_action, ctx)
         vec_approval = load_approval(vec["approval"]) if "approval" in vec else approval
-        c_obs, c_detail = compose(p_obs, enrollment, vec_approval, action_bytes, token)
+        c_obs, c_detail = compose(p_obs, enrollment, vec_approval, vec_action_bytes, token)
         exp = vec["expected"]
         row = {
             "id": vec["id"],
             "differs": vec["differs"],
         }
-        for key in ("sections", "approval"):
+        for key in ("sections", "action", "approval"):
             if key in vec:
                 row[key] = vec[key]
         row.update({
