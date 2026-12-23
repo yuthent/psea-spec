@@ -18,8 +18,9 @@ Every vector states two expected results before the run.
 | `psea_verifier` | The reference Verifier in `conformance/src/psea.py` | Everything that Verifier implements: header, signature under the enrolled key, Section 3.14 enrollment state, Section 3.5 claim set, iss/aud/op/tier, freshness, jti and counter replay, UV anchoring, action binding |
 | `composition` | `compose()` in `run.py` | ACCEPT only if `psea_verifier` is ACCEPT **and** all four hold: (1) enrollment state is `active`; (2) enrollment `subject` equals the approval `approver` (principal.id); (3) SHA-256 of the action bytes equals the approval `actionDigest` and equals the decoded `psea_payload_hash`; (4) proof `jti` equals `approvalId` |
 
-`compose()` performs no other check. Where the composition refuses because the
-PSEA Verifier refused, its detail says `psea_verifier_refused` (C2, C3, C4, C6,
+`compose()` performs no other check. DR-C17 carries its own approval record;
+every other vector uses `approval/approval-A.json`. Where the composition
+refuses because the PSEA Verifier refused, its detail says `psea_verifier_refused` (C2, C3, C4, C6,
 C7, C8, C10, C11, C12), alongside any of its own checks that also fail.
 
 ## Vectors
@@ -43,10 +44,12 @@ C7, C8, C10, C11, C12), alongside any of its own checks that also fail.
 | DR-C14 | The DR-V1 proof is admitted; executor worker 1 writes the effect and the jti record in one transaction and dies after the commit; worker 2 retries | ACCEPT | ACCEPT |
 | DR-C15 | As DR-C14, but the effect and the jti record are written in separate steps and worker 1 dies between them | ACCEPT | ACCEPT |
 | DR-C16 | As DR-C14, but worker 1 dies before the commit | ACCEPT | ACCEPT |
+| DR-C17 | The DR-V1 proof with an approval record whose `actionDigest` is over another serialization of the same action (members in another order) | ACCEPT | REFUSE |
 
 No vector is NOT_REPRESENTABLE. DR-C9 and DR-C13 fail on purpose; see below.
 DR-C14 to DR-C16 carry a third result, `executor`, and DR-C15 fails there on
-purpose; see "Group `executor-retry`".
+purpose; see "Group `executor-retry`". DR-C17 is the group
+`action-representation`; see `integration/README.md`.
 
 ### C2 and C3: Section 3.14
 
@@ -248,6 +251,10 @@ the same result.
   `approver`, `actionDigest` and `approvalId`; `session`, `approvedAt` and
   `validUntil` complete the record so that a verifier needs no reconstruction.
   `approvedAt` and `validUntil` are the `iat` and `exp` of the DR-V1 proof.
+- `action/action-other-serialization.json` and
+  `approval/approval-B-other-serialization.json`: the DR-C17 inputs, written
+  by `integration.py` from `action/action.json` and `approval/approval-A.json`.
+  The action file is deliberately not RFC 8785 canonical.
 - `proofs/*.json`: PSEA -03 proofs produced by the reference Attester in
   `conformance/src/psea.py` via `gen.py`. None was written by hand. All share
   iat 1794208809 and exp 1794209109. `run.py` verifies at a fixed time inside
@@ -320,6 +327,7 @@ file is its RFC 8785 serialization.
 | DR-C12 | PSEA verifier at the point that did not win | `JTI_REPLAY` (the other point accepted) |
 | DR-C13 | nobody | accepted at both points; deployment non-conformant under Section 6.5 |
 | DR-C14 to DR-C16 | nobody | admitted once; these vectors test the executor after admission |
+| DR-C17 | composition check | `action_digest_mismatch` |
 
 At-most-once consumption of an approval is the receipt side's check and is not
 exercised by these vectors.
@@ -341,12 +349,21 @@ on 11 November 2026. He permits citing it.
   action bytes.
 - Not measured: the checks only a PSEA Verifier makes (claims, freshness,
   counter, UV).
-- Not covered: DR-C8 to DR-C16. They were added after this run.
+- Not covered: DR-C8 to DR-C17. They were added after this run.
+
+## Integration test with the decision-receipts side
+
+`integration/` holds the PSEA side of the integration test proposed on the
+RATS list on 10 November 2026: the contract, the cases, the inputs with the
+SHA-256 of their exact bytes (`integration/handoff.json`), and the exact
+token bytes (`integration/tokens/`). The decision-receipts side has not run
+it yet.
 
 ## Out of scope
 
 - Outcome receipts and the decision receipt itself, including the citation of
-  the PSEA token in `inputSnapshot`.
+  the PSEA token in `inputSnapshot`. `integration/README.md` states what the
+  decision-receipts side is asked to show.
 - The decision-receipt side's at-most-once check.
 - The enrollment ceremony, and whether the enrolled subject is a specific
   person. PSEA -03 does not, by itself, prove a specific human identity.
@@ -375,6 +392,13 @@ To run only the `enforcement-points` group (DR-C8 to DR-C13):
 python3 run.py --group enforcement-points --check
 ```
 
+To run only DR-C17, and to check the integration inputs:
+
+```
+python3 run.py --group action-representation --check
+python3 integration.py --check
+```
+
 To run only the `executor-retry` group (DR-C14 to DR-C16):
 
 ```
@@ -391,4 +415,4 @@ run while `keys/test-es256.jwk` exists, because ECDSA signatures are
 randomized and regenerating would replace every proof.
 
 Status: one independent cross-run recorded for DR-V1 to DR-C7; see
-"Independent runs" above. None for DR-C8 to DR-C16.
+"Independent runs" above. None for DR-C8 to DR-C17.

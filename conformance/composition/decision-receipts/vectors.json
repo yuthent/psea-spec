@@ -204,6 +204,16 @@
    "worker_1": {"mode": "one-transaction", "crash": "before-commit"},
    "worker_2": {"mode": "one-transaction"},
    "expected": {"psea_verifier": "ACCEPT", "composition": "ACCEPT", "state_after_worker_1": {"effects": 0, "records": 0}, "worker_2": "APPLIED", "executor": "APPLIED_ONCE"}
+  },
+  {
+   "id": "DR-C17",
+   "group": "action-representation",
+   "differs": "the DR-V1 proof with an approval record whose actionDigest is SHA-256 of the same action serialized with its members in another order (same JSON value, other bytes, not RFC 8785)",
+   "sections": "2, 3.13",
+   "enrollment": "enrollment/active.json",
+   "approval": "approval/approval-B-other-serialization.json",
+   "presentations": ["proofs/v1.json"],
+   "expected": {"psea_verifier": "ACCEPT", "composition": "REFUSE"}
   }
  ]
 }

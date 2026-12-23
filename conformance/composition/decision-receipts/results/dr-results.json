@@ -660,6 +660,24 @@
     "all_identical": true
    },
    "independent_run": "none"
+  },
+  {
+   "id": "DR-C17",
+   "differs": "the DR-V1 proof with an approval record whose actionDigest is SHA-256 of the same action serialized with its members in another order (same JSON value, other bytes, not RFC 8785)",
+   "sections": "2, 3.13",
+   "approval": "approval/approval-B-other-serialization.json",
+   "psea_verifier": {
+    "expected": "ACCEPT",
+    "observed": "ACCEPT",
+    "detail": "VERIFIED",
+    "verdict": "PASS"
+   },
+   "composition": {
+    "expected": "REFUSE",
+    "observed": "REFUSE",
+    "detail": "action_digest_mismatch",
+    "verdict": "PASS"
+   }
   }
  ]
 }

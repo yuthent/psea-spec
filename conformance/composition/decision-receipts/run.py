@@ -17,10 +17,17 @@ the Verifier admitted the proof; see run_executor().  DR-C15 is recorded as
 FAIL on purpose: it is the negative control, the effect and the record of the
 jti written in separate steps.
 
+DR-C17 cites the DR-V1 proof with an approval record whose actionDigest was
+taken over another serialization of the same action.  It carries its own
+approval record ("approval" in vectors.json); every other vector uses the one
+in the context.
+
   python3 run.py --group enforcement-points [--check]
                             only DR-C8 to DR-C13
   python3 run.py --group executor-retry [--check]
                             only DR-C14 to DR-C16
+  python3 run.py --group action-representation [--check]
+                            only DR-C17
 
   python3 run.py            print the result JSON
   python3 run.py --check    also compare it with results/dr-results.json
@@ -388,6 +395,15 @@ def run_executor(vec, ctx, action, approval, action_bytes):
     }
 
 
+def load_approval(rel):
+    """An approval record file must be its own RFC 8785 serialization."""
+    approval_bytes = load_bytes(rel)
+    approval = json.loads(approval_bytes)
+    if canonicalize(approval) != approval_bytes:
+        sys.exit("approval record bytes are not RFC 8785 canonical: " + rel)
+    return approval
+
+
 def main():
     spec = load("vectors.json")
     ctx = spec["context"]
@@ -395,11 +411,7 @@ def main():
     action = json.loads(action_bytes)
     if canonicalize(action) != action_bytes:
         sys.exit("action bytes are not RFC 8785 canonical")
-    approval_bytes = load_bytes(ctx["approval"])
-    approval = json.loads(approval_bytes)
-    if canonicalize(approval) != approval_bytes:
-        sys.exit("approval record bytes are not RFC 8785 canonical: "
-                 + ctx["approval"])
+    approval = load_approval(ctx["approval"])
 
     args = sys.argv[1:]
     group = args[args.index("--group") + 1] if "--group" in args else None
@@ -424,18 +436,24 @@ def main():
         for rel in vec["presentations"]:
             token = load(rel)["token"]
             p_obs, p_detail = psea_verify(verifier, token, action, ctx)
-        c_obs, c_detail = compose(p_obs, enrollment, approval, action_bytes, token)
+        vec_approval = load_approval(vec["approval"]) if "approval" in vec else approval
+        c_obs, c_detail = compose(p_obs, enrollment, vec_approval, action_bytes, token)
         exp = vec["expected"]
         row = {
             "id": vec["id"],
             "differs": vec["differs"],
+        }
+        for key in ("sections", "approval"):
+            if key in vec:
+                row[key] = vec[key]
+        row.update({
             "psea_verifier": {"expected": exp["psea_verifier"], "observed": p_obs,
                               "detail": p_detail,
                               "verdict": verdict(exp["psea_verifier"], p_obs)},
             "composition": {"expected": exp["composition"], "observed": c_obs,
                             "detail": c_detail,
                             "verdict": verdict(exp["composition"], c_obs)},
-        }
+        })
         rows.append(row)
 
     out = json.dumps({

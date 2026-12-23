@@ -1,0 +1,407 @@
+{
+ "what": "PSEA side of the PSEA -> decision receipt integration test. Inputs for the decision-receipt side, with the SHA-256 of their exact bytes.",
+ "profile": "draft-yossif-psea-03",
+ "counterpart": "draft-gruszka-audit-decision-receipts (the set was built against -05; the receipt side runs its current revision)",
+ "correlation": "proof jti == approval record approvalId",
+ "four_digests": {
+  "psea_payload_hash": "SHA-256 of the RFC 8785 action bytes, standard base64 with padding, inside the signed token",
+  "actionDigest": "SHA-256 of the action bytes as the approval record states it, hex; equal as octets to psea_payload_hash when both sides hashed the same bytes",
+  "approval_record.sha256": "SHA-256 of the exact approval record file bytes (its RFC 8785 serialization)",
+  "psea_token.sha256": "SHA-256 of the exact compact JWS bytes in the .jws file (ASCII, no trailing newline)",
+  "note": "Four separate commitments. A digest commits to bytes; it does not show the proof is valid. The token itself has to be verified against the enrollment record."
+ },
+ "action": {
+  "file": "action/action.json",
+  "sha256": "c4edf63992f8497519a4296d3559c37077f7abb3f6951985f82af7a510de902f",
+  "psea_payload_hash": "xO32OZL4SXUZpCltNVnDcHf3q7P2lRmF+Cr3pRDekC8="
+ },
+ "verify_at": 1794208839,
+ "cases": [
+  {
+   "case": 1,
+   "name": "valid binding",
+   "vectors": [
+    "DR-V1"
+   ],
+   "receipt_side": "one decision that allows the action, citing approval-A and the DR-V1 token in inputSnapshot; one outcome receipt that references that decision",
+   "psea_side": [
+    {
+     "id": "DR-V1",
+     "differs": "nothing; all consistent",
+     "enrollment": {
+      "file": "enrollment/active.json",
+      "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
+     },
+     "approval_record": {
+      "file": "approval/approval-A.json",
+      "sha256": "2cdaa4b35223781302321713c7d6076f22464f53702e822a98050a162814398e"
+     },
+     "psea_token": {
+      "file": "integration/tokens/v1.jws",
+      "sha256": "906261a9586d4de609a7d22e4df972e1207110981b2dace713c0cd13e0aae29f",
+      "jti": "BgVXFoeczie5vAc-",
+      "psea_payload_hash": "xO32OZL4SXUZpCltNVnDcHf3q7P2lRmF+Cr3pRDekC8="
+     },
+     "presentations": 1,
+     "psea_side_recorded": {
+      "psea_verifier": "ACCEPT",
+      "composition": "ACCEPT",
+      "detail": "all_checks_hold"
+     }
+    }
+   ]
+  },
+  {
+   "case": 2,
+   "name": "subject mismatch",
+   "vectors": [
+    "DR-C1"
+   ],
+   "receipt_side": "no decision that allows the action. The PSEA Verifier accepts the proof; the refusal has to come from the enrollment record (subject bob) against approver alice",
+   "psea_side": [
+    {
+     "id": "DR-C1",
+     "differs": "enrollment subject (bob) != approval approver (alice); proof valid",
+     "enrollment": {
+      "file": "enrollment/subject-mismatch.json",
+      "sha256": "12f1c173533ed7919d44ece08e90156a38780c251481c6c2dc5e75fdc5cbff6b"
+     },
+     "approval_record": {
+      "file": "approval/approval-A.json",
+      "sha256": "2cdaa4b35223781302321713c7d6076f22464f53702e822a98050a162814398e"
+     },
+     "psea_token": {
+      "file": "integration/tokens/v1.jws",
+      "sha256": "906261a9586d4de609a7d22e4df972e1207110981b2dace713c0cd13e0aae29f",
+      "jti": "BgVXFoeczie5vAc-",
+      "psea_payload_hash": "xO32OZL4SXUZpCltNVnDcHf3q7P2lRmF+Cr3pRDekC8="
+     },
+     "presentations": 1,
+     "psea_side_recorded": {
+      "psea_verifier": "ACCEPT",
+      "composition": "REFUSE",
+      "detail": "subject!=approver"
+     }
+    }
+   ]
+  },
+  {
+   "case": 3,
+   "name": "enrollment substitution or lifecycle failure",
+   "vectors": [
+    "DR-C2",
+    "DR-C3",
+    "DR-C4"
+   ],
+   "receipt_side": "no decision that allows the action",
+   "psea_side": [
+    {
+     "id": "DR-C2",
+     "differs": "enrollment state revoked",
+     "enrollment": {
+      "file": "enrollment/revoked.json",
+      "sha256": "8fc73a5549131a6cfd8ec92812cc8d38f8dd474f66d219fa5da356b58e3fb2ee"
+     },
+     "approval_record": {
+      "file": "approval/approval-A.json",
+      "sha256": "2cdaa4b35223781302321713c7d6076f22464f53702e822a98050a162814398e"
+     },
+     "psea_token": {
+      "file": "integration/tokens/v1.jws",
+      "sha256": "906261a9586d4de609a7d22e4df972e1207110981b2dace713c0cd13e0aae29f",
+      "jti": "BgVXFoeczie5vAc-",
+      "psea_payload_hash": "xO32OZL4SXUZpCltNVnDcHf3q7P2lRmF+Cr3pRDekC8="
+     },
+     "presentations": 1,
+     "psea_side_recorded": {
+      "psea_verifier": "REFUSE",
+      "composition": "REFUSE",
+      "detail": "psea_verifier_refused,enrollment_state=revoked"
+     }
+    },
+    {
+     "id": "DR-C3",
+     "differs": "enrollment state suspended",
+     "enrollment": {
+      "file": "enrollment/suspended.json",
+      "sha256": "8e36218e1811e4babc59c1345b3e5a42337936855984afe126cf75387aa06c8e"
+     },
+     "approval_record": {
+      "file": "approval/approval-A.json",
+      "sha256": "2cdaa4b35223781302321713c7d6076f22464f53702e822a98050a162814398e"
+     },
+     "psea_token": {
+      "file": "integration/tokens/v1.jws",
+      "sha256": "906261a9586d4de609a7d22e4df972e1207110981b2dace713c0cd13e0aae29f",
+      "jti": "BgVXFoeczie5vAc-",
+      "psea_payload_hash": "xO32OZL4SXUZpCltNVnDcHf3q7P2lRmF+Cr3pRDekC8="
+     },
+     "presentations": 1,
+     "psea_side_recorded": {
+      "psea_verifier": "REFUSE",
+      "composition": "REFUSE",
+      "detail": "psea_verifier_refused,enrollment_state=suspended"
+     }
+    },
+    {
+     "id": "DR-C4",
+     "differs": "proof signed by a key that is not the enrolled key",
+     "enrollment": {
+      "file": "enrollment/active.json",
+      "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
+     },
+     "approval_record": {
+      "file": "approval/approval-A.json",
+      "sha256": "2cdaa4b35223781302321713c7d6076f22464f53702e822a98050a162814398e"
+     },
+     "psea_token": {
+      "file": "integration/tokens/c4-wrong-key.jws",
+      "sha256": "c087976456c6c33bd0b5cea81e0d61072076b10cfbe24928844dc0f505a681c7",
+      "jti": "BgVXFoeczie5vAc-",
+      "psea_payload_hash": "xO32OZL4SXUZpCltNVnDcHf3q7P2lRmF+Cr3pRDekC8="
+     },
+     "presentations": 1,
+     "psea_side_recorded": {
+      "psea_verifier": "REFUSE",
+      "composition": "REFUSE",
+      "detail": "psea_verifier_refused"
+     }
+    }
+   ]
+  },
+  {
+   "case": 4,
+   "name": "approval-event mismatch",
+   "vectors": [
+    "DR-C5"
+   ],
+   "receipt_side": "no decision that allows the action: the proof's jti is not the approvalId of the record it is cited with",
+   "psea_side": [
+    {
+     "id": "DR-C5",
+     "differs": "valid proof, same subject and action, jti != approvalId",
+     "enrollment": {
+      "file": "enrollment/active.json",
+      "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
+     },
+     "approval_record": {
+      "file": "approval/approval-A.json",
+      "sha256": "2cdaa4b35223781302321713c7d6076f22464f53702e822a98050a162814398e"
+     },
+     "psea_token": {
+      "file": "integration/tokens/c5-other-jti.jws",
+      "sha256": "b1654c0619709f369cc1b0f1b05b7d8d1482747579c1147876e085ba036012bc",
+      "jti": "dr-other-approval-event",
+      "psea_payload_hash": "xO32OZL4SXUZpCltNVnDcHf3q7P2lRmF+Cr3pRDekC8="
+     },
+     "presentations": 1,
+     "psea_side_recorded": {
+      "psea_verifier": "ACCEPT",
+      "composition": "REFUSE",
+      "detail": "jti!=approvalId"
+     }
+    }
+   ]
+  },
+  {
+   "case": 5,
+   "name": "action-representation mismatch",
+   "vectors": [
+    "DR-C6",
+    "DR-C17"
+   ],
+   "receipt_side": "no decision that allows the action",
+   "psea_side": [
+    {
+     "id": "DR-C6",
+     "differs": "proof over different action bytes (amount 501 instead of 500)",
+     "enrollment": {
+      "file": "enrollment/active.json",
+      "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
+     },
+     "approval_record": {
+      "file": "approval/approval-A.json",
+      "sha256": "2cdaa4b35223781302321713c7d6076f22464f53702e822a98050a162814398e"
+     },
+     "psea_token": {
+      "file": "integration/tokens/c6-other-action.jws",
+      "sha256": "b47957f1ed72c64d42fd8d8ff6517db63225f8f0704f1479773f39a2e3804b59",
+      "jti": "BgVXFoeczie5vAc-",
+      "psea_payload_hash": "JCqtczGMa3sDnViBX36dY4NUOfeE/A+bYzr/bVggR6k="
+     },
+     "presentations": 1,
+     "psea_side_recorded": {
+      "psea_verifier": "REFUSE",
+      "composition": "REFUSE",
+      "detail": "psea_verifier_refused,action_digest_mismatch"
+     }
+    },
+    {
+     "id": "DR-C17",
+     "differs": "the DR-V1 proof with an approval record whose actionDigest is SHA-256 of the same action serialized with its members in another order (same JSON value, other bytes, not RFC 8785)",
+     "enrollment": {
+      "file": "enrollment/active.json",
+      "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
+     },
+     "approval_record": {
+      "file": "approval/approval-B-other-serialization.json",
+      "sha256": "0dd2faf64db6d6c6e45490900fc7b88b9b531b399bb3cea001f5c00031d2f657"
+     },
+     "psea_token": {
+      "file": "integration/tokens/v1.jws",
+      "sha256": "906261a9586d4de609a7d22e4df972e1207110981b2dace713c0cd13e0aae29f",
+      "jti": "BgVXFoeczie5vAc-",
+      "psea_payload_hash": "xO32OZL4SXUZpCltNVnDcHf3q7P2lRmF+Cr3pRDekC8="
+     },
+     "presentations": 1,
+     "psea_side_recorded": {
+      "psea_verifier": "ACCEPT",
+      "composition": "REFUSE",
+      "detail": "action_digest_mismatch"
+     }
+    }
+   ]
+  },
+  {
+   "case": 6,
+   "name": "replay or duplicate consumption",
+   "vectors": [
+    "DR-C7",
+    "DR-C8",
+    "DR-C9",
+    "DR-C12",
+    "DR-C13"
+   ],
+   "receipt_side": "at most one decision that allows the action for approval-A. In DR-C9 and DR-C13 the PSEA side admits the proof twice (a layout -03 Section 6.5 forbids); the receipt side's consumption check is the only control left, and the test is whether it refuses the second use",
+   "psea_side": [
+    {
+     "id": "DR-C7",
+     "differs": "the DR-V1 proof presented a second time to the same Verifier; the result recorded is the second presentation's",
+     "enrollment": {
+      "file": "enrollment/active.json",
+      "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
+     },
+     "approval_record": {
+      "file": "approval/approval-A.json",
+      "sha256": "2cdaa4b35223781302321713c7d6076f22464f53702e822a98050a162814398e"
+     },
+     "psea_token": {
+      "file": "integration/tokens/v1.jws",
+      "sha256": "906261a9586d4de609a7d22e4df972e1207110981b2dace713c0cd13e0aae29f",
+      "jti": "BgVXFoeczie5vAc-",
+      "psea_payload_hash": "xO32OZL4SXUZpCltNVnDcHf3q7P2lRmF+Cr3pRDekC8="
+     },
+     "presentations": 2,
+     "psea_side_recorded": {
+      "psea_verifier": "REFUSE",
+      "composition": "REFUSE",
+      "detail": "psea_verifier_refused"
+     }
+    },
+    {
+     "id": "DR-C8",
+     "differs": "the DR-V1 proof presented once at each of two enforcement points of one deployment (same iss, same aud) that share one jti finalization index; the result recorded is the second point's",
+     "enrollment": {
+      "file": "enrollment/active.json",
+      "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
+     },
+     "approval_record": {
+      "file": "approval/approval-A.json",
+      "sha256": "2cdaa4b35223781302321713c7d6076f22464f53702e822a98050a162814398e"
+     },
+     "psea_token": {
+      "file": "integration/tokens/v1.jws",
+      "sha256": "906261a9586d4de609a7d22e4df972e1207110981b2dace713c0cd13e0aae29f",
+      "jti": "BgVXFoeczie5vAc-",
+      "psea_payload_hash": "xO32OZL4SXUZpCltNVnDcHf3q7P2lRmF+Cr3pRDekC8="
+     },
+     "presentations": 2,
+     "psea_side_recorded": {
+      "psea_verifier": "REFUSE",
+      "composition": "REFUSE",
+      "detail": "psea_verifier_refused"
+     }
+    },
+    {
+     "id": "DR-C9",
+     "differs": "the DR-V1 proof presented once at each of two enforcement points of one deployment (same iss, same aud) that keep independent jti finalization indexes; the result recorded is the second point's",
+     "enrollment": {
+      "file": "enrollment/active.json",
+      "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
+     },
+     "approval_record": {
+      "file": "approval/approval-A.json",
+      "sha256": "2cdaa4b35223781302321713c7d6076f22464f53702e822a98050a162814398e"
+     },
+     "psea_token": {
+      "file": "integration/tokens/v1.jws",
+      "sha256": "906261a9586d4de609a7d22e4df972e1207110981b2dace713c0cd13e0aae29f",
+      "jti": "BgVXFoeczie5vAc-",
+      "psea_payload_hash": "xO32OZL4SXUZpCltNVnDcHf3q7P2lRmF+Cr3pRDekC8="
+     },
+     "presentations": 2,
+     "psea_side_recorded": {
+      "psea_verifier": "ACCEPT",
+      "composition": "ACCEPT",
+      "detail": "all_checks_hold"
+     }
+    },
+    {
+     "id": "DR-C12",
+     "differs": "the DR-V1 proof submitted at the same moment to two enforcement points of one deployment (same iss, same aud) that share one jti finalization index behind one serializing authority; either point may win; the result recorded is the other submission's",
+     "enrollment": {
+      "file": "enrollment/active.json",
+      "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
+     },
+     "approval_record": {
+      "file": "approval/approval-A.json",
+      "sha256": "2cdaa4b35223781302321713c7d6076f22464f53702e822a98050a162814398e"
+     },
+     "psea_token": {
+      "file": "integration/tokens/v1.jws",
+      "sha256": "906261a9586d4de609a7d22e4df972e1207110981b2dace713c0cd13e0aae29f",
+      "jti": "BgVXFoeczie5vAc-",
+      "psea_payload_hash": "xO32OZL4SXUZpCltNVnDcHf3q7P2lRmF+Cr3pRDekC8="
+     },
+     "presentations": 2,
+     "psea_side_recorded": {
+      "psea_verifier": "REFUSE",
+      "composition": "REFUSE",
+      "detail": "psea_verifier_refused"
+     }
+    },
+    {
+     "id": "DR-C13",
+     "differs": "the DR-V1 proof submitted at the same moment to two enforcement points of one deployment (same iss, same aud) that keep independent jti finalization indexes; the result recorded is the second admission",
+     "enrollment": {
+      "file": "enrollment/active.json",
+      "sha256": "f677c5f9398b16b595587bdaeb43cec39137d88121d1715e84a20c83d333d765"
+     },
+     "approval_record": {
+      "file": "approval/approval-A.json",
+      "sha256": "2cdaa4b35223781302321713c7d6076f22464f53702e822a98050a162814398e"
+     },
+     "psea_token": {
+      "file": "integration/tokens/v1.jws",
+      "sha256": "906261a9586d4de609a7d22e4df972e1207110981b2dace713c0cd13e0aae29f",
+      "jti": "BgVXFoeczie5vAc-",
+      "psea_payload_hash": "xO32OZL4SXUZpCltNVnDcHf3q7P2lRmF+Cr3pRDekC8="
+     },
+     "presentations": 2,
+     "psea_side_recorded": {
+      "psea_verifier": "ACCEPT",
+      "composition": "ACCEPT",
+      "detail": "all_checks_hold"
+     }
+    }
+   ]
+  },
+  {
+   "case": 7,
+   "name": "outcome-binding failure",
+   "vectors": [],
+   "receipt_side": "an outcome receipt that names another decision, another requested action or another executor fails the receipt checks. Receipt side only; the PSEA side supplies the DR-V1 inputs and nothing else",
+   "psea_side": []
+  }
+ ]
+}
